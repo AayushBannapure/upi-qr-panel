@@ -1,0 +1,2653 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3f1e9">
+<meta name="description" content="Local Bluetooth remote for the ESP32 UPI QR payment panel.">
+<title>QR Panel · Bluetooth remote</title>
+<script>try { if (localStorage.getItem("qrpanel.theme.v1") === "dark") document.documentElement.dataset.theme = "dark"; } catch (_) {}</script>
+<style>
+  :root {
+    --ivory: #f3f1e9;
+    --paper: #fbfaf5;
+    --paper-2: #eeeee6;
+    --ink: #17231f;
+    --text: #293630;
+    --muted: #68736b;
+    --line: #d8d9ce;
+    --line-strong: #bfc5b8;
+    --forest: #173b32;
+    --pine: #205447;
+    --teal: #367966;
+    --teal-soft: #e4eee7;
+    --gold: #e5d3a9;
+    --brass: #98753b;
+    --brass-soft: #f2ead8;
+    --danger: #a53d37;
+    --danger-soft: #f5e8e3;
+    --good: #34745a;
+    --shadow: none;
+    --radius: 5px;
+    --font-display: Georgia, "Times New Roman", serif;
+    --font: "Aptos", "Segoe UI", system-ui, -apple-system, Arial,
+      "Noto Sans Devanagari", "Nirmala UI", "Mangal", sans-serif;
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    color: var(--text);
+    line-height: 1.5;
+    background: var(--ivory);
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+  h1, h2, h3, p { margin: 0; }
+  h1 {
+    font-family: var(--font-display);
+    font-size: clamp(1.75rem, 4.4vw, 2.75rem);
+    line-height: 1.08;
+    letter-spacing: -.035em;
+    font-weight: 500;
+  }
+  h2 { font-size: 1.08rem; letter-spacing: -.025em; font-weight: 700; }
+  h3 { font-size: .82rem; }
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+  ::selection { background: #dce7dc; color: var(--ink); }
+  :focus-visible { outline: 3px solid rgba(54,121,102,.48); outline-offset: 3px; }
+
+  .shell {
+    width: min(1160px, 100%);
+    margin: 0 auto;
+    padding: 18px clamp(16px, 4vw, 48px) 52px;
+  }
+
+  /* A quiet masthead: identity and connection state share one baseline. */
+  .topbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 2px 0 18px; border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .logo {
+    width: 35px; height: 35px; border-radius: 4px; flex: none; padding: 7px;
+    background: var(--forest); display: grid; grid-template-columns: 1fr 1fr; gap: 3px;
+    box-shadow: none;
+  }
+  .logo i { border-radius: 1px; background: #d8e6d9; }
+  .logo i:nth-child(2) { background: #9dbfa9; border-radius: 50%; }
+  .logo i:nth-child(3) { background: var(--brass); }
+  .logo i:nth-child(4) { background: var(--gold); border-radius: 1px 5px 1px 1px; }
+  .brand strong { display: block; font-size: 1rem; letter-spacing: -.025em; }
+  .brand small { display: block; font-size: .7rem; color: var(--muted); margin-top: 1px; }
+  .top-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+  .lang-switch {
+    display: inline-flex; padding: 2px; gap: 1px; border-radius: 4px;
+    background: transparent; border: 1px solid var(--line-strong);
+  }
+  .lang-switch button {
+    border: 0; background: transparent; color: var(--muted); border-radius: 2px;
+    padding: 5px 9px; font-size: .72rem; font-weight: 650; line-height: 1.4;
+  }
+  .lang-switch button[aria-pressed="true"] { background: var(--forest); color: #fffdf6; }
+
+  .conn-pill {
+    display: inline-flex; align-items: center; gap: 8px; font-size: .76rem; font-weight: 650;
+    border: 0; border-left: 1px solid var(--line-strong); background: transparent;
+    border-radius: 0; padding: 5px 0 5px 12px; color: var(--muted); white-space: nowrap;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca69b; flex: none; }
+  .dot.good { background: var(--good); box-shadow: none; }
+  .dot.warn { background: var(--brass); box-shadow: none; }
+  .dot.bad { background: var(--danger); box-shadow: none; }
+
+  /* One statement, one action. No hero, no numbered pitch. */
+  .welcome {
+    display: grid; gap: 12px; justify-items: start;
+    background: var(--paper); border: 0; border-bottom: 1px solid var(--line);
+    border-radius: 0; padding: clamp(22px, 4vw, 40px) clamp(4px, 2vw, 18px);
+    box-shadow: none;
+  }
+  .welcome h1 { max-width: 18ch; color: var(--forest); }
+  .welcome .lede { color: var(--muted); max-width: 46ch; font-size: .92rem; }
+  .welcome-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 2px; }
+  @media (min-width: 720px) {
+    .welcome { grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 44px; }
+    .welcome h1, .welcome .lede { grid-column: 1; }
+    .welcome-actions { grid-column: 2; grid-row: 1 / span 2; align-self: center; justify-self: end; }
+  }
+
+  /* Main work surface: unequal columns reflect the amount-first workflow. */
+  .grid {
+    display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(300px, .88fr);
+    gap: 0 34px; margin-top: 26px; align-items: start;
+  }
+  @media (min-width: 880px) {
+    .grid .span-2 { grid-column: 1 / -1; }
+  }
+  .card {
+    background: transparent; border: 0; border-top: 1px solid var(--line-strong);
+    border-radius: 0; padding: 20px 0 24px; box-shadow: none;
+  }
+  .card-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; margin-bottom: 15px;
+  }
+  .card-head p { color: var(--muted); font-size: .79rem; margin-top: 3px; }
+
+  /* Device preview is deliberately darker, like the physical display. */
+  #panelCard { padding-left: 22px; border-left: 1px solid var(--line); }
+  .status-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .status-row .name {
+    font-size: .9rem; font-weight: 650; min-width: 0; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap;
+  }
+  .pill {
+    font-size: .68rem; font-weight: 700; letter-spacing: 0;
+    padding: 2px 0; border-radius: 0; background: transparent;
+    color: var(--muted); white-space: nowrap; border-bottom: 1px solid var(--line-strong);
+  }
+  .pill.qr { background: transparent; color: var(--pine); border-color: var(--pine); }
+  .pill.pair { background: transparent; color: #80632f; border-color: var(--brass); }
+  .pill.off { background: transparent; color: var(--muted); }
+  .preview { border-radius: 3px; overflow: hidden; border: 5px solid var(--forest); background: var(--forest); }
+  .preview-top {
+    background: var(--forest); color: var(--gold); text-align: center;
+    font-size: .65rem; font-weight: 700; letter-spacing: .1em;
+    padding: 11px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .preview-body { background: #f7f5ec; display: grid; justify-items: center; gap: 7px; padding: 22px 12px 16px; }
+  .tiny-qr {
+    width: 112px; height: 112px; border-radius: 2px;
+    background: conic-gradient(from 0deg at 50% 50%, #111c23 0 25%, #fff 0 50%, #111c23 0 75%, #fff 0) 0 0 / 15px 15px, #fff;
+    box-shadow: inset 0 0 0 7px #fff; opacity: .95;
+  }
+  .scan { font-size: .62rem; letter-spacing: .08em; color: var(--muted); }
+  .preview-foot {
+    background: var(--forest); color: #fffdf6; text-align: center;
+    padding: 9px; font-size: 1.3rem; font-weight: 700;
+    letter-spacing: -.025em; font-variant-numeric: tabular-nums;
+  }
+  .preview-note { text-align: center; font-size: .74rem; color: var(--muted); margin-top: 9px; min-height: 1em; }
+  .metric-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 17px; }
+  .metric { background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 8px 0; min-width: 0; }
+  .metric span { display: block; font-size: .61rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .metric strong { display: block; font-size: .76rem; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
+
+  /* Amount entry gets the strongest type scale and simplest controls. */
+  .amount-display {
+    display: flex; align-items: baseline; gap: 8px; justify-content: flex-start;
+    background: transparent; border: 0; border-bottom: 1px solid var(--line-strong);
+    border-radius: 0; padding: 13px 2px 17px; margin-bottom: 14px;
+  }
+  .amount-display > span { font-size: 1.35rem; color: var(--muted); font-weight: 500; }
+  .amount-display output {
+    font-size: clamp(2.7rem, 10vw, 4rem); font-weight: 650;
+    letter-spacing: -.065em; line-height: 1; font-variant-numeric: tabular-nums;
+    color: var(--ink); word-break: break-all;
+  }
+  .amount-display output.zero { color: #a6afa5; }
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .key {
+    border: 1px solid var(--line); background: var(--paper); border-radius: 3px;
+    padding: 10px 8px; font-size: 1.15rem; font-weight: 600; color: var(--ink); min-height: 52px;
+    transition: background .12s, border-color .12s;
+  }
+  .key:hover { background: var(--paper-2); border-color: var(--line-strong); }
+  .key:active { background: var(--teal-soft); }
+  .key.fn { font-size: .92rem; color: var(--muted); background: #e9e9e0; }
+  .field { display: grid; gap: 5px; margin-top: 13px; min-width: 0; }
+  .field > span { font-size: .76rem; font-weight: 650; }
+  .field > span small { color: var(--muted); font-weight: 400; }
+  .field input {
+    width: 100%; border: 1px solid var(--line-strong); border-radius: 3px;
+    padding: 11px 12px; background: var(--paper); color: var(--ink);
+    font-size: 16px; transition: border-color .15s, box-shadow .15s;
+  }
+  .field input:focus { outline: 0; border-color: var(--pine); box-shadow: 0 0 0 2px rgba(32,84,71,.12); }
+  .field input::placeholder { color: #9ca69d; }
+  .field input:disabled { background: #ecece5; color: #89948b; }
+  .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .help-text { font-size: .74rem; color: var(--muted); margin-top: 8px; }
+  .error-text { font-size: .77rem; color: var(--danger); min-height: 1em; margin-top: 8px; }
+  .error-text:empty { display: none; }
+
+  .btn {
+    border: 1px solid transparent; border-radius: 3px; padding: 10px 15px;
+    font-size: .85rem; font-weight: 650; display: inline-flex; align-items: center;
+    justify-content: center; gap: 6px; text-decoration: none;
+    transition: background .15s, border-color .15s; line-height: 1.2;
+  }
+  .btn:active { filter: brightness(.96); }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-primary { background: var(--pine); color: #fff; }
+  .btn-primary:hover { background: #173f36; }
+  .btn-ghost { background: transparent; border-color: var(--line-strong); color: var(--text); }
+  .btn-ghost:hover { background: var(--paper-2); }
+  .btn-danger { background: var(--danger-soft); border-color: #e6c9c2; color: #842f2a; }
+  .btn-danger:hover { background: #efdbd5; }
+  .btn-block { width: 100%; }
+  .btn-sm { padding: 7px 10px; font-size: .76rem; border-radius: 3px; }
+  .btn-lg { padding: 14px 20px; font-size: .95rem; min-height: 50px; border-radius: 3px; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 13px; }
+  .btn-row .btn { flex: 1; min-width: 120px; }
+
+  /* Recents and saved amounts read like a price list, not a collection of pills. */
+  .recent { margin-top: 17px; }
+  .recent h3 { font-size: .68rem; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
+  .recent-row { display: flex; gap: 0; flex-wrap: wrap; margin-top: 7px; }
+  .recent-chip {
+    border: 0; border-bottom: 1px solid var(--line-strong); background: transparent;
+    border-radius: 0; padding: 6px 12px 6px 0; margin-right: 14px;
+    font-size: .78rem; font-weight: 650; color: var(--text);
+  }
+  .recent-chip:hover { border-color: var(--pine); color: var(--pine); }
+  .recent-chip small { color: var(--muted); font-weight: 400; margin-left: 3px; }
+
+  .macro-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(115px, 1fr)); gap: 0 16px; }
+  .macro-wrap { position: relative; border-bottom: 1px solid var(--line); }
+  .macro {
+    width: 100%; min-height: 70px; border: 0; border-radius: 0; background: transparent;
+    color: var(--ink); padding: 10px 26px 10px 2px; display: flex; flex-direction: column;
+    align-items: flex-start; justify-content: center; gap: 1px; text-align: left;
+    transition: background .12s, color .12s;
+  }
+  .macro:hover { background: var(--paper-2); color: var(--pine); }
+  .macro:active { background: var(--teal-soft); }
+  .macro-label { font-size: .7rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .macro-amount { font-size: 1.15rem; font-weight: 700; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+  .macro-note { font-size: .63rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .macro-wrap .del {
+    position: absolute; top: 50%; right: 0; transform: translateY(-50%);
+    width: 24px; height: 24px; border-radius: 2px; border: 1px solid #e6c9c2;
+    background: var(--danger-soft); color: #842f2a; font-size: .8rem;
+    display: none; align-items: center; justify-content: center; line-height: 1; padding: 0;
+  }
+  .macro-grid.editing .macro { background: #f4eee5; }
+  .macro-grid.editing .del { display: inline-flex; }
+  .empty-note { font-size: .82rem; color: var(--muted); padding: 14px 0; }
+  .macro-form { border-top: 1px solid var(--line); margin-top: 17px; padding-top: 4px; }
+
+  .recovery-box { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--paper-2); }
+  .recovery-box[hidden] { display: none; }
+  .recovery-title { font-size: .84rem; font-weight: 700; margin: 0 0 5px; }
+  .recovery-option { padding: 10px 0; border-top: 1px solid var(--line); }
+  .recovery-option:first-child { border-top: 0; padding-top: 2px; }
+  .recovery-option p { margin: 4px 0 8px; color: var(--muted); font-size: .75rem; line-height: 1.45; }
+  dialog.puk-dialog { width: min(420px, calc(100% - 30px)); border: 1px solid var(--line-strong); border-radius: 4px; padding: 22px; color: var(--ink); background: var(--paper); box-shadow: 0 16px 48px rgba(10,25,30,.3); }
+  dialog.puk-dialog::backdrop { background: rgba(10,22,27,.62); backdrop-filter: blur(5px); }
+  .puk-code { margin: 16px 0; padding: 17px 12px; border-radius: 3px; background: var(--paper-2); border: 1px solid var(--line); text-align: center; font-size: 2rem; font-weight: 800; letter-spacing: .18em; font-variant-numeric: tabular-nums; }
+  .puk-warning { margin: 0 0 14px; font-size: .78rem; line-height: 1.5; color: var(--danger); }
+
+
+  .lock-device-btn { background: transparent; color: #a3282a; border: 1px solid #c98b86; border-radius: 3px; font-weight: 750; letter-spacing: .03em; white-space: nowrap; }
+  .lock-device-btn:hover { background: var(--danger-soft); }
+  :root[data-theme="dark"] .lock-device-btn { color: #ffb0a6; border-color: #7d4a44; }
+  :root[data-theme="dark"] .lock-device-btn:hover { background: #482d2a; }
+  #ownerCard[hidden], #amountCard[hidden], #panelCard[hidden], #macrosCard[hidden] { display: none !important; }
+  body.shop-ready #amountCard { grid-column: 1; }
+  body.shop-ready #panelCard { grid-column: 2; }
+  body.shop-ready #ownerCard { grid-column: 1 / -1; }
+  body.shop-ready #logFold { order: 6; }
+  @media (max-width: 899px) { body.shop-ready #amountCard, body.shop-ready #panelCard { grid-column: 1; } }
+
+  .owner-state { display: flex; align-items: center; gap: 8px; font-size: .8rem; font-weight: 600; color: var(--good); }
+  .setup-gate-note {
+    margin: 0 0 14px; padding: 12px 15px; border-radius: 3px;
+    background: var(--paper-2); color: var(--muted); font-size: .84rem;
+    line-height: 1.55;
+  }
+  #ownerCard.setup-required, #ownerCard:not(.setup-required) {
+    border-radius: 4px; padding: 20px 22px; background: var(--paper); border: 1px solid var(--line);
+  }
+
+  .locked-note { color: var(--muted); font-size: .78rem; }
+  .settings-locked { font-size: .78rem; color: var(--muted); background: transparent; border: 0; border-left: 2px solid var(--line-strong); padding: 5px 10px; margin-top: 9px; }
+
+  .fold { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+  .fold > summary {
+    cursor: pointer; font-size: .9rem; font-weight: 650; display: flex;
+    align-items: center; justify-content: space-between; gap: 10px;
+    list-style: none; min-height: 28px;
+  }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary::after { content: "+"; color: var(--muted); font-weight: 500; font-size: 1rem; }
+  .fold[open] > summary::after { content: "\2013"; }
+  .fold-note { font-size: .74rem; color: var(--muted); margin-top: 4px; }
+  .fold .btn-block { margin-top: 10px; }
+
+  .log-card > summary { font-size: .95rem; }
+  .log-card > summary small { display: block; font-weight: 400; color: var(--muted); font-size: .73rem; margin-top: 3px; }
+  .log {
+    background: #17231f; color: #c3d2c8; border-radius: 3px; padding: 12px 14px; margin-top: 12px;
+    font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace; font-size: .7rem;
+    line-height: 1.6; height: 168px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+  }
+  .log .in { color: #9fcdb5; }
+  .log .out { color: #e5d3a9; }
+  .log .err { color: #e9a6a0; }
+  .log .sys { color: #91a49a; }
+  .log-empty { color: #83958b; }
+
+  #helpFold > summary {
+    cursor: pointer; font-size: .95rem; font-weight: 650; display: flex;
+    align-items: center; justify-content: space-between; gap: 10px;
+    list-style: none; min-height: 30px;
+  }
+  #helpFold > summary::-webkit-details-marker { display: none; }
+  #helpFold > summary::after { content: "+"; color: var(--muted); font-weight: 500; font-size: 1rem; }
+  #helpFold[open] > summary::after { content: "\2013"; }
+  .steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 0; counter-reset: step; }
+  .steps li {
+    position: relative; padding: 11px 8px 11px 36px; border: 0;
+    border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; font-size: .81rem;
+  }
+  .steps li::before {
+    counter-increment: step; content: "0" counter(step);
+    position: absolute; left: 2px; top: 11px; transform: none;
+    width: 24px; height: auto; border-radius: 0; display: block;
+    background: transparent; color: var(--brass); font-size: .7rem; font-weight: 700;
+  }
+  .callout { margin-top: 11px; padding: 9px 0 9px 12px; border-radius: 0; background: transparent; border: 0; border-left: 2px solid var(--brass); color: #65522f; font-size: .77rem; }
+  .callout strong { font-weight: 700; display: block; margin-bottom: 2px; }
+  .warn { margin: 0 0 14px; padding: 11px 13px; border-radius: 3px; background: var(--danger-soft); border: 1px solid #e6c9c2; color: #7e302b; font-size: .8rem; }
+  .warn strong { font-weight: 700; }
+  .warn code { background: rgba(0,0,0,.05); padding: 0 3px; border-radius: 2px; }
+
+  .footer { margin-top: 24px; padding-top: 13px; border-top: 1px solid var(--line); text-align: left; color: var(--muted); font-size: .7rem; }
+
+  .actionbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 15;
+    display: flex; gap: 12px; align-items: center;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: rgba(251,250,245,.97); backdrop-filter: blur(6px);
+    border-top: 1px solid var(--line-strong);
+  }
+  .actionbar-amount { flex: 1; display: flex; align-items: baseline; gap: 4px; font-weight: 750; font-size: 1.3rem; min-width: 0; font-variant-numeric: tabular-nums; }
+  .actionbar-amount span { font-size: .85rem; color: var(--muted); }
+  .actionbar-amount strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .actionbar .btn { flex: none; min-height: 46px; }
+  @media (min-width: 900px) { .actionbar { display: none !important; } }
+  @media (max-width: 899px) {
+    body.has-bar { padding-bottom: 84px; }
+    .grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    #panelCard { padding-left: 0; border-left: 0; }
+    /* A phone does not need a mock QR; the status becomes a strip. */
+    .preview-body { display: none; }
+    #showBtn { display: none; }
+    #amountCard { order: 0; }
+    #macrosCard { order: 1; }
+    #panelCard { order: 2; }
+  }
+
+  .toast {
+    position: fixed; z-index: 20; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+    background: var(--forest); color: #fffdf6; border-radius: 3px; padding: 10px 15px;
+    font-size: .81rem; box-shadow: 0 5px 18px rgba(0,0,0,.15);
+    transition: opacity .2s, transform .2s; max-width: calc(100vw - 32px); text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.bad { background: #762e29; }
+
+  @media (max-width: 760px) {
+    .field-grid { grid-template-columns: 1fr; }
+    .metric-row { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 420px) {
+    .shell { padding-left: 13px; padding-right: 13px; }
+    .brand small { display: none; }
+    .conn-pill { padding: 5px 0 5px 9px; font-size: .68rem; }
+    .keypad { gap: 5px; }
+    .key { min-height: 49px; }
+    .amount-display output { font-size: clamp(2.35rem, 12vw, 3.1rem); }
+  }
+
+  /* Theme control and accessible, persistent dark palette. */
+  .theme-toggle {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    min-height: 36px; padding: 6px 9px; border: 1px solid var(--line-strong);
+    border-radius: 4px; background: transparent; color: var(--text);
+    font-size: .74rem; font-weight: 650;
+  }
+  .theme-toggle:hover { background: var(--paper-2); }
+  .theme-icon { font-size: 1rem; line-height: 1; }
+  :root[data-theme="dark"] {
+    --ivory: #171d1a;
+    --paper: #202925;
+    --paper-2: #29332d;
+    --ink: #f1f0e8;
+    --text: #e2e6dc;
+    --muted: #aab5a9;
+    --line: #39463e;
+    --line-strong: #566458;
+    --forest: #d7e4d8;
+    --pine: #376b57;
+    --teal: #82b79a;
+    --teal-soft: #2a4035;
+    --gold: #d9c18e;
+    --brass: #c5a15d;
+    --brass-soft: #3d3526;
+    --danger: #ef9b91;
+    --danger-soft: #482d2a;
+    --good: #8bc5a2;
+    color-scheme: dark;
+  }
+  :root[data-theme="dark"] body { background: var(--ivory); color: var(--text); }
+  :root[data-theme="dark"] .welcome,
+  :root[data-theme="dark"] .card { background: var(--paper); }
+  :root[data-theme="dark"] .welcome h1 { color: #e2eadf; }
+  :root[data-theme="dark"] .lang-switch { border-color: var(--line-strong); }
+  :root[data-theme="dark"] .lang-switch button[aria-pressed="true"] { background: #d7e4d8; color: #17231f; }
+  :root[data-theme="dark"] .theme-toggle { color: var(--text); border-color: var(--line-strong); }
+  :root[data-theme="dark"] .conn-pill { color: var(--muted); }
+  :root[data-theme="dark"] .preview { border-color: #566458; }
+  :root[data-theme="dark"] .preview-top,
+  :root[data-theme="dark"] .preview-foot { background: #101713; color: #e2c98e; }
+  :root[data-theme="dark"] .preview-body { background: #e9e8df; }
+  :root[data-theme="dark"] .scan { color: #4c574f; }
+  :root[data-theme="dark"] .amount-display { background: #252f29; border-color: var(--line-strong); }
+  :root[data-theme="dark"] .amount-display output { color: #f4f2e9; }
+  :root[data-theme="dark"] .key,
+  :root[data-theme="dark"] .macro,
+  :root[data-theme="dark"] .recent-chip { background: #29332d; color: #edf0e8; border-color: #566458; }
+  :root[data-theme="dark"] .key.fn { background: #202925; color: var(--muted); }
+  :root[data-theme="dark"] .key:hover,
+  :root[data-theme="dark"] .macro:hover,
+  :root[data-theme="dark"] .recent-chip:hover { background: #35463a; border-color: #82b79a; }
+  :root[data-theme="dark"] .field input { background: #171f1a; color: #f1f0e8; border-color: #566458; }
+  :root[data-theme="dark"] .field input:disabled { background: #252c27; color: #9aa69b; }
+  :root[data-theme="dark"] .btn-primary { background: #47785f; color: #fff; }
+  :root[data-theme="dark"] .btn-primary:hover { background: #56896d; }
+  :root[data-theme="dark"] .btn-ghost { background: #202925; color: var(--text); border-color: var(--line-strong); }
+  :root[data-theme="dark"] .btn-ghost:hover { background: #2b3730; }
+  :root[data-theme="dark"] .btn-danger { background: #482d2a; color: #ffc2b9; border-color: #75413b; }
+  :root[data-theme="dark"] .settings-locked { background: #252f29; border-color: var(--line-strong); }
+  :root[data-theme="dark"] .steps li { background: #202925; border-color: var(--line); }
+  :root[data-theme="dark"] .steps li::before { background: #344d3d; color: #d5e8d8; }
+  :root[data-theme="dark"] .callout { background: #3d3526; color: #e9d7ad; border-color: #625333; }
+  :root[data-theme="dark"] .warn { background: #482d2a; color: #ffd0c9; border-color: #75413b; }
+  :root[data-theme="dark"] .actionbar { background: rgba(32,41,37,.97); border-color: var(--line); }
+  :root[data-theme="dark"] .log { background: #0d1410; border: 1px solid #39463e; }
+  :root[data-theme="dark"] .toast { background: #d7e4d8; color: #17231f; }
+  :root[data-theme="dark"] .toast.bad { background: #7b3530; color: #fff; }
+  :root[data-theme="dark"] .metric { background: #252f29; border-color: var(--line); }
+  :root[data-theme="dark"] .macro-wrap .del { background: #482d2a; color: #ffc2b9; border-color: #75413b; }
+  @media (max-width: 560px) {
+    .shell { padding: 8px 12px 96px; }
+    .topbar { align-items: flex-start; gap: 10px; padding-bottom: 12px; }
+    .top-actions { width: 100%; display: grid; grid-template-columns: auto auto 1fr; gap: 7px; align-items: center; }
+    .lang-switch { justify-self: start; }
+    .lang-switch button { padding: 8px 9px; }
+    .theme-toggle { min-height: 40px; min-width: 40px; padding: 6px; justify-self: start; }
+    .theme-toggle [data-i18n] { display: none; }
+    #lockBtn { grid-column: 1 / -1; grid-row: 2; width: 100%; min-height: 42px; }
+    .conn-pill { justify-self: end; font-size: .7rem; padding-left: 9px; }
+    .welcome { padding: 20px 2px 18px; }
+    .welcome h1 { max-width: 15ch; }
+    .welcome-actions, .welcome-actions .btn { width: 100%; }
+    .grid { gap: 16px; margin-top: 10px; }
+    .card { padding: 15px 0 18px; }
+    #ownerCard.setup-required, #ownerCard:not(.setup-required) { padding: 17px 15px; }
+    .card-head { margin-bottom: 11px; }
+    .amount-display { padding: 8px 2px 13px; margin-bottom: 11px; }
+    .amount-display output { font-size: clamp(2.35rem, 13vw, 3.1rem); }
+    .keypad { gap: 6px; }
+    .key { min-height: 54px; font-size: 1.22rem; }
+    .macro-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+    .macro { min-height: 74px; padding: 8px 4px; }
+    .macro-amount { font-size: 1rem; }
+    .metric-row { display: none; }
+    .btn-row { gap: 7px; }
+    .btn-row .btn { min-width: 0; }
+    .actionbar { padding-left: 12px; padding-right: 12px; }
+    .actionbar .btn { min-height: 50px; }
+  }
+  @media (max-width: 360px) {
+    .top-actions { grid-template-columns: auto 1fr; }
+    .lang-switch { grid-column: 1; grid-row: 1; }
+    .conn-pill { grid-column: 2; grid-row: 1; }
+    .theme-toggle { grid-column: 1; grid-row: 2; justify-self: start; }
+    #lockBtn { grid-column: 2; grid-row: 2; width: 100%; }
+    .macro-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  /* Hover states must not stick after a tap on a phone. */
+  @media (hover: none) {
+    .key:hover { background: var(--paper-2); }
+    .key.fn:hover { background: #e6e6dc; }
+    .macro:hover { background: transparent; color: var(--ink); }
+    .recent-chip:hover { background: transparent; color: var(--text); border-color: var(--line-strong); }
+    .btn-primary:hover { background: var(--pine); }
+    .btn-ghost:hover { background: transparent; }
+    .btn-danger:hover { background: var(--danger-soft); }
+    .theme-toggle:hover { background: transparent; }
+    :root[data-theme="dark"] .key:hover { background: #29332d; border-color: #566458; }
+    :root[data-theme="dark"] .key.fn:hover { background: #202925; }
+    :root[data-theme="dark"] .macro:hover { background: #29332d; color: #edf0e8; }
+    :root[data-theme="dark"] .recent-chip:hover { background: #29332d; color: #edf0e8; border-color: #566458; }
+    :root[data-theme="dark"] .btn-primary:hover { background: #47785f; }
+    :root[data-theme="dark"] .btn-ghost:hover { background: #202925; }
+  }
+
+  /* Thumb-sized targets wherever a finger is the pointer. */
+  @media (pointer: coarse) {
+    .btn-sm { min-height: 40px; }
+    .fold > summary, #helpFold > summary { min-height: 44px; }
+    .macro { min-height: 78px; }
+    .recent-chip { padding-top: 10px; padding-bottom: 10px; }
+    .lang-switch button { min-height: 34px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  }
+
+  /* ------------------------------------------------------ Apple-style layer
+     Restraint over decoration: system type, soft radii, one diffuse shadow per
+     surface, inset fields, a single frosted bar. Brand stays forest on ivory. */
+  :root {
+    --radius-sm: 8px;
+    --radius: 12px;
+    --radius-lg: 16px;
+    --hairline: rgba(23, 59, 50, .12);
+    --shadow-1: 0 1px 2px rgba(18, 36, 30, .05), 0 6px 18px rgba(18, 36, 30, .05);
+    --shadow-2: 0 18px 50px rgba(10, 25, 30, .22);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, "Noto Sans Devanagari", sans-serif;
+    --font-display: var(--font);
+  }
+
+  body { -webkit-font-smoothing: antialiased; letter-spacing: -.006em; }
+  h1 { font-size: clamp(1.85rem, 3.6vw, 2.35rem); font-weight: 650; letter-spacing: -.03em; line-height: 1.14; }
+  h2 { font-size: 1.12rem; font-weight: 650; letter-spacing: -.016em; }
+  h3 { font-size: .82rem; font-weight: 600; }
+
+  /* Masthead reads as iOS chrome: segmented track, capsule status, square toggle. */
+  .topbar { border-bottom: 1px solid var(--hairline); padding: 2px 0 16px; }
+  .brand strong { font-size: 1.02rem; font-weight: 650; letter-spacing: -.02em; }
+  .logo { border-radius: 9px; box-shadow: var(--shadow-1); }
+  .lang-switch { border: 0; border-radius: 9px; background: var(--paper-2); padding: 2px; }
+  .lang-switch button { border-radius: 7px; padding: 6px 10px; font-weight: 600; }
+  .lang-switch button[aria-pressed="true"] { background: var(--paper); color: var(--ink); font-weight: 650; box-shadow: 0 1px 2px rgba(18, 36, 30, .14); }
+  .theme-toggle { border: 0; border-radius: 10px; background: var(--paper); box-shadow: var(--shadow-1); min-height: 38px; font-weight: 600; }
+  .conn-pill { border-left: 0; border-radius: 999px; background: var(--paper); box-shadow: var(--shadow-1); padding: 6px 12px; font-weight: 600; }
+  .lock-device-btn { border: 0; border-radius: 10px; background: var(--danger-soft); color: #8f2f2a; font-weight: 650; letter-spacing: 0; box-shadow: none; }
+  .lock-device-btn:hover { background: #efdbd5; }
+
+  /* Surfaces: white cards on ivory, edges defined by shadow, not borders. */
+  .welcome { background: var(--paper); border: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow-1); padding: clamp(22px, 3.6vw, 36px); }
+  .grid { gap: 16px; margin-top: 16px; }
+  .card { background: var(--paper); border: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow-1); padding: 20px; }
+  #panelCard { border-left: 0; padding-left: 20px; }
+  #ownerCard.setup-required, #ownerCard:not(.setup-required) { border: 0; border-radius: var(--radius-lg); padding: 20px; box-shadow: var(--shadow-1); }
+  #helpFold, #logFold { padding: 18px 20px; }
+
+  .setup-gate-note { border-radius: var(--radius); background: var(--paper-2); padding: 12px 14px; }
+  .recovery-box { border: 0; border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--hairline); background: var(--paper-2); }
+  .settings-locked { border-left: 0; border-radius: 10px; background: var(--paper-2); padding: 9px 12px; }
+  .warn { border: 0; border-radius: var(--radius); background: var(--danger-soft); padding: 12px 14px; }
+  .callout { border-left: 0; border-radius: 10px; background: var(--brass-soft); padding: 10px 12px; }
+  .steps li { border-bottom: 1px solid var(--hairline); }
+
+  /* Amount: no rule under the figure, just weight and space. */
+  .amount-display { border-bottom: 0; padding: 2px 2px 8px; margin-bottom: 12px; }
+  .amount-display > span { font-size: 1.5rem; }
+  .amount-display output { font-size: clamp(2.6rem, 9vw, 3.5rem); font-weight: 600; letter-spacing: -.045em; }
+  .keypad { gap: 8px; }
+  .key {
+    border: 0; border-radius: var(--radius); background: var(--paper-2);
+    min-height: 56px; font-size: 1.3rem; font-weight: 500;
+    transition: transform .16s cubic-bezier(.2, .8, .2, 1), background .16s;
+  }
+  .key:active { transform: scale(.96); background: var(--teal-soft); }
+  .key.fn { background: #e6e6dc; color: var(--muted); }
+
+  .field > span { font-weight: 600; }
+  .field input {
+    border: 1px solid transparent; border-radius: 10px; background: var(--paper-2);
+    box-shadow: inset 0 0 0 1px var(--hairline); padding: 12px 14px;
+  }
+  .field input:focus { background: var(--paper); border-color: var(--pine); box-shadow: 0 0 0 3px rgba(32, 84, 71, .16); }
+
+  .btn {
+    border-radius: var(--radius); padding: 12px 18px; font-weight: 600; letter-spacing: -.01em;
+    transition: transform .16s cubic-bezier(.2, .8, .2, 1), background .16s, box-shadow .16s;
+  }
+  .btn:active { transform: scale(.985); filter: none; }
+  .btn-primary { box-shadow: 0 1px 2px rgba(18, 36, 30, .16), 0 8px 18px rgba(18, 36, 30, .10); }
+  .btn-ghost { border-color: transparent; background: var(--paper); box-shadow: inset 0 0 0 1px var(--hairline); }
+  .btn-danger { border-color: transparent; border-radius: var(--radius); }
+  .btn-sm { border-radius: 9px; padding: 8px 12px; }
+  .btn-lg { border-radius: 14px; min-height: 52px; font-size: 1rem; }
+
+  .pill { border: 0; border-radius: 999px; background: var(--paper-2); padding: 4px 10px; }
+  .pill.qr { background: var(--teal-soft); color: var(--pine); }
+  .pill.pair { background: var(--brass-soft); color: #7b5f2c; }
+
+  .preview { border: 0; border-radius: 14px; box-shadow: var(--shadow-1); }
+  .metric { border-top: 1px solid var(--hairline); }
+
+  .macro-grid { gap: 8px; }
+  .macro-wrap { border-bottom: 0; background: var(--paper-2); border-radius: var(--radius); }
+  .macro { padding: 12px 26px 12px 14px; border-radius: var(--radius); }
+  .macro-amount { font-size: 1.18rem; font-weight: 600; letter-spacing: -.02em; }
+  .recent-chip { border: 0; border-radius: 999px; background: var(--paper-2); padding: 8px 14px; margin-right: 8px; }
+  .recent h3 { font-size: .7rem; letter-spacing: .02em; }
+
+  .fold { border-top: 1px solid var(--hairline); }
+  .fold > summary { font-weight: 600; }
+  .log { border-radius: var(--radius); }
+
+  /* The only blurred surface besides dialogs. */
+  .actionbar {
+    background: rgba(251, 250, 245, .82);
+    backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-top: 1px solid var(--hairline); box-shadow: 0 -10px 30px rgba(18, 36, 30, .07);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  dialog.puk-dialog { border: 0; border-radius: 18px; padding: 24px; box-shadow: var(--shadow-2); }
+  .puk-code { border: 0; border-radius: var(--radius); background: var(--paper-2); letter-spacing: .14em; }
+  .footer { border-top: 1px solid var(--hairline); }
+  .toast { border-radius: 999px; padding: 12px 18px; box-shadow: 0 12px 32px rgba(10, 25, 30, .26); }
+
+  :root[data-theme="dark"] {
+    --hairline: rgba(215, 228, 216, .14);
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, .28), 0 8px 22px rgba(0, 0, 0, .28);
+    --shadow-2: 0 20px 60px rgba(0, 0, 0, .55);
+  }
+  :root[data-theme="dark"] .actionbar { background: rgba(32, 41, 37, .82); }
+  :root[data-theme="dark"] .lock-device-btn { background: #482d2a; color: #ffb8ae; }
+  :root[data-theme="dark"] .lock-device-btn:hover { background: #5a3733; }
+  :root[data-theme="dark"] .preview-body { background: #dcdcd2; }
+  :root[data-theme="dark"] .amount-display { background: transparent; }
+
+  @media (max-width: 560px) {
+    .welcome { padding: 20px 18px; border-radius: 14px; }
+    .grid { gap: 12px; }
+    .card { padding: 16px; border-radius: 14px; }
+    #ownerCard.setup-required, #ownerCard:not(.setup-required) { padding: 16px; }
+    #panelCard { padding-left: 16px; }
+    #helpFold, #logFold { padding: 16px; }
+  }
+
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div>
+        <strong data-i18n="app.name">QR Panel</strong>
+        <small data-i18n="app.tagline">Local Bluetooth remote</small>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="lang-switch" role="group" aria-label="Language" id="langSwitch">
+        <button type="button" data-lang="en" aria-label="English">EN</button>
+        <button type="button" data-lang="hi" aria-label="हिंदी">हिंदी</button>
+        <button type="button" data-lang="mr" aria-label="मराठी">मराठी</button>
+      </div>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false" data-i18n-aria="theme.toggleAria" title="Dark mode"><span class="theme-icon" aria-hidden="true">◐</span><span data-i18n="theme.dark">Dark mode</span></button>
+      <button class="btn btn-sm lock-device-btn" id="lockBtn" type="button" data-i18n="owner.lockDevice" hidden>LOCK DEVICE</button>
+      <div class="conn-pill" role="status" aria-live="polite">
+        <span class="dot" id="connDot"></span>
+        <span id="connText">Not connected</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="warn" id="secureWarn" hidden>
+    <strong data-i18n="secure.title">Web Bluetooth needs a secure page.</strong>
+    <span data-i18n="secure.body">Open this file over HTTPS or localhost.</span>
+  </div>
+  <div class="warn" id="unsupportedWarn" hidden>
+    <strong data-i18n="unsupported.title">This browser does not support Bluetooth.</strong>
+    <span data-i18n="unsupported.body">Use Chrome or Edge on Android, Windows, macOS or Linux.</span>
+  </div>
+
+  <section class="welcome" id="welcomeCard">
+    <h1 data-i18n="welcome.title">Connect your payment panel</h1>
+    <p class="lede" data-i18n="welcome.lede">Hold BOOT for 3 seconds on the panel, then connect here. Enter an amount and show the customer the QR.</p>
+    <div class="welcome-actions">
+      <button class="btn btn-primary btn-lg" id="connectBtn" type="button" data-i18n="welcome.connect">Connect over Bluetooth</button>
+    </div>
+  </section>
+
+  <main class="grid" id="remote" hidden>
+
+    <article class="card span-2" id="ownerCard">
+      <div class="card-head">
+        <div>
+          <h2 data-i18n="owner.title">Shop setup</h2>
+        </div>
+        <span class="dot" id="adminDot"></span>
+      </div>
+      <p class="setup-gate-note" id="registerGateNote" data-i18n="owner.gateSetup" hidden>
+        Set your owner PIN first. Then add your UPI ID and shop details. Billing stays locked until setup is complete.
+      </p>
+      <div id="adminUnlocked" hidden>
+        <div class="owner-state"><span class="dot good"></span><span data-i18n="owner.unlocked">Owner unlocked</span></div>
+        <p class="help-text" data-i18n="owner.help">Settings unlock now.</p>
+      </div>
+      <p class="locked-note" id="ownerPending" data-i18n="owner.pending">Waiting for the panel…</p>
+
+      <div id="loginBox">
+        <p class="locked-note" data-i18n="owner.loginHint">Enter your 4–8 digit owner PIN.</p>
+        <label class="field">
+          <span data-i18n="owner.pin">PIN</span>
+          <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••">
+        </label>
+        <p class="error-text" id="loginError" role="alert"></p>
+        <button class="btn btn-primary btn-block" id="loginBtn" type="button" data-i18n="owner.unlock">Unlock</button>
+        <button class="btn btn-ghost btn-block btn-sm" id="forgotPinBtn" type="button" data-i18n="recovery.forgot" style="margin-top:8px">Forgot PIN?</button>
+        <div class="recovery-box" id="recoveryBox" hidden>
+          <p class="recovery-title" data-i18n="recovery.title">Recover owner access</p>
+          <div class="recovery-option">
+            <strong data-i18n="recovery.pukTitle">Use your 8-digit recovery code</strong>
+            <p data-i18n="recovery.pukHelp">This consumes the one-time code and lets you create a new PIN.</p>
+            <label class="field"><span data-i18n="recovery.pukLabel">Recovery code</span><input id="pukInput" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••••••"></label>
+            <p class="error-text" id="pukError" role="alert"></p>
+            <button class="btn btn-primary btn-block" id="pukResetBtn" type="button" data-i18n="recovery.pukAction">Verify recovery code</button>
+          </div>
+          <div class="recovery-option">
+            <strong data-i18n="recovery.buttonTitle">Use the device button</strong>
+            <p data-i18n="recovery.buttonHelp">Hold the physical BOOT button until the screen says RELEASE: PIN RESET (about 5 seconds), then release it. The screen will show PIN RESET ARMED (30s). Keep this page connected.</p>
+            <p class="help-text" id="recoveryArmStatus" aria-live="polite" data-i18n="recovery.waiting">Waiting for the device…</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="setPinBox" hidden>
+        <p class="locked-note" data-i18n="owner.noPin">No owner PIN is set. Create one now.</p>
+        <label class="field"><span data-i18n="owner.newPin">New PIN</span><input id="newPinInput" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" placeholder="••••"></label>
+        <label class="field"><span data-i18n="owner.confirm">Confirm PIN</span><input id="newPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" placeholder="••••"></label>
+        <p class="error-text" id="setPinError" role="alert"></p>
+        <button class="btn btn-primary btn-block" id="setPinBtn" type="button" data-i18n="owner.setPin">Set PIN &amp; unlock</button>
+      </div>
+
+      <details class="fold" id="settingsFold">
+        <summary><span data-i18n="settings.title">Payment details</span></summary>
+        <p class="fold-note" data-i18n="settings.subtitle">Written straight to the panel.</p>
+        <p class="settings-locked" id="settingsLocked" data-i18n="settings.locked">Owner access required.</p>
+        <form id="settingsForm" autocomplete="off">
+          <label class="field"><span data-i18n="settings.upi">UPI ID</span><input id="upiInput" type="text" maxlength="50" placeholder="shop@okhdfcbank" disabled></label>
+          <label class="field"><span><span data-i18n="settings.name">Display name</span> <small data-i18n="settings.nameHint">(shown on screen)</small></span><input id="nameInput" type="text" maxlength="40" placeholder="Ravi Tea Stall" disabled></label>
+          <div class="field-grid">
+            <label class="field"><span><span data-i18n="settings.mobile">Mobile</span> <small data-i18n="settings.mobileHint">(optional)</small></span><input id="mobileInput" type="tel" inputmode="numeric" maxlength="10" placeholder="9876543210" disabled></label>
+            <label class="field"><span><span data-i18n="settings.showFor">Show QR for</span> <small data-i18n="settings.seconds">(seconds)</small></span><input id="showInput" type="number" min="5" max="300" step="1" value="12" disabled></label>
+          </div>
+          <p class="error-text" id="settingsError" role="alert"></p>
+          <button class="btn btn-primary btn-block" id="saveSettings" type="submit" data-i18n="settings.save" disabled>Save to panel</button>
+        </form>
+      </details>
+
+      <details class="fold">
+        <summary><span data-i18n="security.title">Panel security</span></summary>
+        <p class="fold-note" data-i18n="security.subtitle">Owner PIN and Bluetooth bonds.</p>
+        <p class="settings-locked" id="securityLocked" data-i18n="security.locked">Owner access required.</p>
+        <div id="securityTools" hidden>
+          <label class="field"><span><span data-i18n="security.newPin">New owner PIN</span> <small data-i18n="security.newPinHint">(4–8 digits)</small></span><input id="pinChangeInput" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" placeholder="••••••"></label>
+          <label class="field"><span data-i18n="security.confirm">Confirm new PIN</span><input id="pinChangeConfirm" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" placeholder="••••••"></label>
+          <p class="error-text" id="changePinError" role="alert"></p>
+          <button class="btn btn-primary btn-block" id="changePinBtn" type="button" data-i18n="security.updatePin">Update owner PIN</button>
+          <button class="btn btn-danger btn-block" id="unpairBtn" type="button" data-i18n="security.unpair" style="margin-top:9px">Forget all paired phones</button>
+          <p class="help-text" data-i18n="security.unpairNote">Forgetting phones keeps your payment details.</p>
+        </div>
+      </details>
+    </article>
+
+    <article class="card" id="amountCard">
+      <div class="card-head">
+        <div>
+          <h2 data-i18n="amount.title">Amount to collect</h2>
+        </div>
+      </div>
+      <div class="amount-display" aria-live="polite">
+        <span>₹</span><output id="amountValue" class="zero">0</output>
+      </div>
+      <div class="keypad" id="keypad" aria-label="Amount keypad">
+        <button class="key" type="button" data-key="1">1</button>
+        <button class="key" type="button" data-key="2">2</button>
+        <button class="key" type="button" data-key="3">3</button>
+        <button class="key" type="button" data-key="4">4</button>
+        <button class="key" type="button" data-key="5">5</button>
+        <button class="key" type="button" data-key="6">6</button>
+        <button class="key" type="button" data-key="7">7</button>
+        <button class="key" type="button" data-key="8">8</button>
+        <button class="key" type="button" data-key="9">9</button>
+        <button class="key fn" type="button" data-key=".">.</button>
+        <button class="key" type="button" data-key="0">0</button>
+        <button class="key fn" type="button" data-key="back" data-i18n-aria="amount.backspace" aria-label="Backspace">⌫</button>
+      </div>
+      <button class="btn btn-ghost btn-sm btn-block" id="clearEntry" type="button" data-i18n="amount.clearEntry" style="margin-top:7px">Clear entry</button>
+      <label class="field">
+        <span><span data-i18n="amount.note">Note on the QR</span> <small data-i18n="amount.optional">(optional, max 25)</small></span>
+        <input id="noteInput" type="text" maxlength="25" data-i18n-ph="amount.notePh" placeholder="Order 42" autocomplete="off">
+      </label>
+      <p class="error-text" id="amountError" role="alert"></p>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="showBtn" type="button" data-i18n="amount.show">Show on panel</button>
+        <button class="btn btn-ghost" id="clearBtn" type="button" data-i18n="amount.clear">Clear screen</button>
+      </div>
+
+      <div class="recent" id="recentWrap" hidden>
+        <h3 data-i18n="recent.title">Recent amounts</h3>
+        <div class="recent-row" id="recentRow"></div>
+      </div>
+    </article>
+
+    <article class="card" id="panelCard">
+      <div class="card-head">
+        <div>
+          <h2 data-i18n="status.title">Panel status</h2>
+        </div>
+        <span class="pill off" id="modePill">Off</span>
+      </div>
+      <div class="status-row">
+        <span class="name" id="deviceName">Bluetooth panel</span>
+        <span class="dot" id="panelDot"></span>
+      </div>
+      <div class="preview">
+        <div class="preview-top" id="previewTitle">YOUR SHOP</div>
+        <div class="preview-body">
+          <div class="tiny-qr" aria-hidden="true"></div>
+          <span class="scan" data-i18n="status.scan">Scan &amp; pay</span>
+        </div>
+        <div class="preview-foot" id="previewAmount">₹0.00</div>
+      </div>
+      <p class="preview-note" id="previewNote"></p>
+      <div class="metric-row">
+        <div class="metric"><span data-i18n="status.fw">Firmware</span><strong id="metricFw">—</strong></div>
+        <div class="metric"><span data-i18n="status.hw">Hardware</span><strong id="metricHw">—</strong></div>
+        <div class="metric"><span data-i18n="status.owner">Owner</span><strong id="metricAdmin">—</strong></div>
+      </div>
+      <button class="btn btn-ghost btn-sm btn-block" id="disconnectBtn" type="button" data-i18n="welcome.disconnect" style="margin-top:12px">Disconnect</button>
+    </article>
+
+    <article class="card span-2" id="macrosCard">
+      <div class="card-head">
+        <div>
+          <h2 data-i18n="macros.title">One-tap buttons</h2>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="macroEditBtn" type="button" data-i18n="macros.edit">Edit</button>
+      </div>
+      <div class="macro-grid" id="macroGrid"></div>
+      <p class="empty-note" id="macroEmpty" data-i18n="macros.empty" hidden>No buttons yet. Add your common amounts for one-tap billing.</p>
+      <p class="help-text" id="macroLimitNote" data-i18n="macros.limit" hidden>You can save up to 12 buttons.</p>
+      <form class="macro-form" id="macroForm" autocomplete="off" hidden>
+        <div class="field-grid">
+          <label class="field"><span data-i18n="macros.label">Name</span><input id="macroLabel" type="text" maxlength="16" data-i18n-ph="macros.labelPh" placeholder="Chai"></label>
+          <label class="field"><span data-i18n="macros.amount">Amount</span><input id="macroAmount" type="text" inputmode="decimal" maxlength="9" placeholder="50"></label>
+        </div>
+        <label class="field"><span data-i18n="macros.note">Note (optional)</span><input id="macroNote" type="text" maxlength="25" data-i18n-ph="macros.notePh" placeholder="2 cups"></label>
+        <p class="error-text" id="macroError" role="alert"></p>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="macroSave" type="submit" data-i18n="macros.save">Add button</button>
+          <button class="btn btn-ghost" id="macroCancel" type="button" data-i18n="macros.cancel">Cancel</button>
+        </div>
+      </form>
+
+    </article>
+
+
+
+    <details class="card span-2 log-card" id="logFold">
+      <summary>
+        <span><span data-i18n="log.title">Connection log</span><small data-i18n="log.subtitle">Useful if pairing or a command does not go through.</small></span>
+      </summary>
+      <div class="log" id="log" role="log" aria-live="polite"><span class="log-empty">No Bluetooth traffic yet.</span></div>
+      <button class="btn btn-ghost btn-sm" id="copyLog" type="button" data-i18n="log.copy" style="margin-top:10px">Copy</button>
+    </details>
+  </main>
+
+  <details class="card" id="helpFold" style="margin-top:16px">
+    <summary><span data-i18n="help.title">How to connect</span></summary>
+    <ol class="steps">
+      <li data-i18n="help.step1">Hold BOOT for 3 seconds.</li>
+      <li data-i18n="help.step2">Tap connect and enter the code.</li>
+      <li data-i18n="help.step3">Create a PIN and save your UPI details.</li>
+      <li data-i18n="help.step4">Type an amount and show it.</li>
+    </ol>
+    <div class="callout"><strong data-i18n="help.callout1Title">Works offline.</strong><span data-i18n="help.callout1">Once paired, no internet is needed.</span></div>
+    <div class="callout"><strong data-i18n="help.callout2Title">Browser support.</strong><span data-i18n="help.callout2">Chrome and Edge only.</span></div>
+  </details>
+
+  <footer class="footer" data-i18n="footer.text">QR Panel · local Bluetooth control · no account, no cloud</footer>
+</div>
+
+<div class="actionbar" id="actionbar" hidden>
+  <div class="actionbar-amount"><span>₹</span><strong id="barAmount">0</strong></div>
+  <button class="btn btn-primary" id="barShow" type="button" data-i18n="amount.show">Show on panel</button>
+</div>
+
+<dialog class="puk-dialog" id="pukDialog" aria-labelledby="pukDialogTitle">
+  <h2 id="pukDialogTitle" data-i18n="recovery.modalTitle">Your one-time recovery code</h2>
+  <p class="help-text" data-i18n="recovery.modalIntro">Save this code somewhere private and secure.</p>
+  <div class="puk-code" id="pukCode">••••••••</div>
+  <p class="puk-warning" data-i18n="recovery.modalWarning">This code is shown only once. After you close this window, the controller cannot show it again. If you lose it, use the physical device recovery procedure.</p>
+  <button class="btn btn-primary btn-block" id="copyPukBtn" type="button" data-i18n="recovery.copy">Copy recovery code</button>
+  <button class="btn btn-ghost btn-block" id="dismissPukBtn" type="button" data-i18n="recovery.dismiss" style="margin-top:8px">I have saved it</button>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const SERVICE_UUID = "7a1c0001-5d4e-4b7a-9c1e-3f2a6b8d0001";
+  const CMD_UUID = "7a1c0002-5d4e-4b7a-9c1e-3f2a6b8d0001";
+  const STATUS_UUID = "7a1c0003-5d4e-4b7a-9c1e-3f2a6b8d0001";
+  const MAX_PAISE = 10000000;
+  const MAX_MACROS = 12;
+  const LANG_KEY = "qrpanel.lang";
+  const MACRO_KEY = "qrpanel.macros.v1";
+  const RECENT_KEY = "qrpanel.recent.v1";
+  const THEME_KEY = "qrpanel.theme.v1";
+
+  const $ = (id) => document.getElementById(id);
+  const text = (id, value) => { const node = $(id); if (node) node.textContent = value; };
+
+  /* ---------------------------------------------------------------- i18n */
+  const MESSAGES = {
+    en: {
+      "page.title": "QR Panel · Bluetooth remote",
+      "app.name": "QR Panel",
+      "app.tagline": "Local Bluetooth remote",
+      "theme.dark": "Dark mode",
+      "theme.light": "Light mode",
+      "theme.toggleAria": "Toggle dark mode",
+      "conn.notConnected": "Not connected",
+      "conn.connecting": "Connecting…",
+      "conn.connected": "Connected",
+      "conn.authenticating": "Checking security…",
+      "conn.almost": "Almost ready",
+      "conn.unsupported": "Browser not supported",
+
+      "secure.title": "Web Bluetooth needs a secure page.",
+      "secure.body": "Open this file over HTTPS or from localhost. Plain http:// and file:// pages are blocked by the browser.",
+      "unsupported.title": "This browser does not support Bluetooth.",
+      "unsupported.body": "Use Chrome or Edge on Android, Windows, macOS or Linux. Safari on iPhone and iPad is not supported.",
+
+      "welcome.eyebrow": "PAYMENT PANEL",
+      "welcome.title": "Connect your payment panel",
+      "welcome.lede": "Hold BOOT for 3 seconds on the panel, then connect here. Enter an amount and show the customer the QR.",
+      "welcome.step1": "Hold the panel's BOOT button for 3 seconds.",
+      "welcome.step2": "Tap connect and enter the 6-digit code shown on the panel.",
+      "welcome.step3": "First time: set an owner PIN, UPI ID and shop name.",
+      "welcome.connect": "Connect over Bluetooth",
+      "welcome.reconnect": "Reconnect",
+      "welcome.retry": "Retry sync",
+      "welcome.disconnect": "Disconnect",
+      "welcome.looking": "Looking for panels…",
+      "welcome.choose": "Choose your UPI-QR-… panel in the browser prompt.",
+      "welcome.offline": "Bluetooth only. No internet or account.",
+      "welcome.readyToast": "Panel connected",
+      "welcome.codeToast": "Enter the 6-digit code shown on the panel, then retry sync",
+      "welcome.noPanel": "No panel was selected.",
+
+      "status.title": "Customer display",
+      "status.mirror": "Preview only · the scannable QR appears on your panel.",
+      "status.pillQr": "Showing QR",
+      "status.pillPair": "Pairing mode",
+      "status.pillSetup": "Needs setup",
+      "status.pillMsg": "Message",
+      "status.pillOff": "Screen off",
+      "status.fw": "Firmware",
+      "status.hw": "Hardware",
+      "status.owner": "Owner",
+      "status.locked": "Locked",
+      "status.unlocked": "Unlocked",
+      "status.note": "Note: {note}",
+      "status.showingQr": "Showing payment QR",
+      "status.idle": "Screen is idle.",
+      "status.setup": "Finish setup to start taking payments.",
+      "status.pairing": "Pairing window is open on the panel.",
+      "status.scan": "Scan & pay",
+      "status.shopFallback": "YOUR SHOP",
+      "status.deviceFallback": "Bluetooth panel",
+
+      "amount.title": "Enter amount",
+      "amount.subtitle": "The customer cannot change the amount in their payment app.",
+      "amount.note": "Add a short note",
+      "amount.optional": "(optional, max 25)",
+      "amount.notePh": "Order 42",
+      "amount.clearEntry": "Clear amount",
+      "amount.show": "Show payment QR",
+      "amount.clear": "Clear panel",
+      "amount.helper": "Tap the numbers or use your keyboard.",
+      "amount.errorRange": "Enter an amount between ₹0.01 and ₹1,00,000.00.",
+      "amount.errorNote": "The note can only use plain English letters, digits and symbols.",
+      "amount.sent": "Amount sent to the panel",
+      "amount.cleared": "Screen cleared",
+      "amount.backspace": "Backspace",
+
+      "macros.title": "Quick amounts",
+      "macros.subtitle": "Save prices you use often. Tap once to send.",
+      "macros.edit": "Edit",
+      "macros.done": "Done",
+      "macros.label": "Name",
+      "macros.labelPh": "Chai",
+      "macros.amount": "Amount",
+      "macros.note": "Note (optional)",
+      "macros.notePh": "2 cups",
+      "macros.save": "Add button",
+      "macros.update": "Save changes",
+      "macros.cancel": "Cancel",
+      "macros.delete": "Delete button",
+      "macros.deleteConfirm": "Delete this button?",
+      "macros.empty": "No buttons yet. Add your common amounts for one-tap billing.",
+      "macros.limit": "You can save up to 12 buttons.",
+      "macros.storage": "Your saved amounts stay on this phone.",
+      "macros.invalidAmount": "Enter a valid amount between 0.01 and 1,00,000.",
+      "macros.saved": "Button saved",
+      "macros.tileAria": "{label} {amount} — show on panel",
+
+      "recent.title": "Recent amounts",
+      "recent.useAria": "Fill {amount} again",
+
+      "owner.title": "Shop setup",
+      "owner.subtitle": "Set up your shop once. Unlock with your PIN whenever you reconnect.",
+      "owner.gateSetup": "Set your owner PIN first. Then add your UPI ID and shop details. Billing stays locked until setup is complete.",
+      "owner.gateProfile": "One last step: add your shop UPI ID below. Your billing keypad will appear as soon as you save it.",
+      "owner.unlocked": "Owner unlocked",
+      "owner.help": "Settings below are editable. They lock after 10 minutes of inactivity, when the phone disconnects, or when you tap Lock.",
+      "owner.lock": "Lock settings",
+      "owner.lockDevice": "LOCK DEVICE",
+      "owner.pending": "Waiting for the panel to report its state…",
+      "owner.loginHint": "Enter your 4–8 digit owner PIN.",
+      "owner.pin": "PIN",
+      "owner.unlock": "Unlock",
+      "owner.noPin": "No owner PIN is set. Create one now — it is stored as a salted hash on the panel, never sent anywhere.",
+      "owner.newPin": "New PIN",
+      "owner.confirm": "Confirm PIN",
+      "owner.setPin": "Set PIN & unlock",
+      "owner.errDigits": "Enter 4–8 digits.",
+      "owner.errMatch": "The two PINs do not match.",
+      "owner.unlockedToast": "Owner access unlocked",
+      "owner.lockedToast": "Owner access locked",
+      "owner.pinSetToast": "PIN created — owner access unlocked",
+      "recovery.forgot": "Forgot PIN?",
+      "recovery.title": "Recover owner access",
+      "recovery.pukTitle": "Use your 8-digit recovery code",
+      "recovery.pukHelp": "This consumes the one-time code and lets you create a new PIN.",
+      "recovery.pukLabel": "Recovery code",
+      "recovery.pukAction": "Verify recovery code",
+      "recovery.buttonTitle": "Use the device button",
+      "recovery.buttonHelp": "Hold the physical BOOT button until the screen says RELEASE: PIN RESET (about 5 seconds), then release it. The screen will show PIN RESET ARMED (30s). Keep this page connected.",
+      "recovery.waiting": "Waiting for the device…",
+      "recovery.armed": "Device reset window is open. Create your new PIN now.",
+      "recovery.badPuk": "That recovery code is not correct.",
+      "recovery.modalTitle": "Your one-time recovery code",
+      "recovery.modalIntro": "Save this code somewhere private and secure.",
+      "recovery.modalWarning": "This code is shown only once. After you close this window, the controller cannot show it again. If you lose it, use the physical device recovery procedure.",
+      "recovery.copy": "Copy recovery code",
+      "recovery.dismiss": "I have saved it",
+      "recovery.copied": "Recovery code copied",
+      "recovery.resetDone": "PIN cleared. Create a new owner PIN.",
+
+      "settings.title": "UPI and shop details",
+      "settings.subtitle": "Written straight to the panel's memory.",
+      "settings.upi": "UPI ID",
+      "settings.name": "Display name",
+      "settings.nameHint": "(shown on screen)",
+      "settings.mobile": "Mobile",
+      "settings.mobileHint": "(optional)",
+      "settings.showFor": "Show QR for",
+      "settings.seconds": "(seconds)",
+      "settings.save": "Save to panel",
+      "settings.locked": "Owner access required. Unlock above to edit the UPI ID and display settings.",
+      "settings.errUpi": "UPI ID must look like name@bank.",
+      "settings.errNameLong": "Display name is too long.",
+      "settings.errNameChars": "Display name can only use plain English letters, digits and symbols.",
+      "settings.errMobile": "Mobile must be 10 digits starting with 6–9.",
+      "settings.errShow": "Display time must be 5–300 seconds.",
+      "settings.saved": "Payment details saved",
+      "settings.unlockFirst": "Unlock owner access first.",
+
+      "security.title": "PIN and phone access",
+      "security.subtitle": "Owner PIN and Bluetooth bonds.",
+      "security.locked": "Owner access required. Unlock above to change the PIN or forget paired phones.",
+      "security.newPin": "New owner PIN",
+      "security.newPinHint": "(4–8 digits, 6+ preferred)",
+      "security.confirm": "Confirm new PIN",
+      "security.updatePin": "Update owner PIN",
+      "security.unpair": "Forget all paired phones",
+      "security.unpairNote": "Forgetting phones keeps your payment details. Every phone must then pair again with the BOOT button and a new code.",
+      "security.unpairConfirm": "Forget every paired phone? Each phone will need to pair again using the BOOT button.",
+      "security.pinUpdated": "Owner PIN updated",
+      "security.bondsRemoved": "All Bluetooth bonds removed",
+
+      "log.title": "Technical details",
+      "log.subtitle": "Only needed when troubleshooting.",
+      "log.copy": "Copy",
+      "log.empty": "No Bluetooth traffic yet.",
+      "log.copied": "Log copied",
+      "log.noClipboard": "Clipboard is not available",
+      "log.ready": "Ready. No server, no account — Bluetooth only.",
+      "log.selected": "Selected {name}",
+      "log.linkUp": "Link up. Enter the code shown on the panel if your phone asks.",
+      "log.disconnected": "Panel disconnected",
+      "log.notifError": "Notifications: {msg}",
+      "log.writeFailed": "Bluetooth write failed: {msg}",
+
+      "help.title": "Need help connecting?",
+      "help.step1": "Hold the panel's BOOT button for 3 seconds. Its screen says PAIRING MODE and shows a 6-digit code.",
+      "help.step2": "Tap Connect over Bluetooth, choose the UPI-QR-… device, and enter the code shown on the panel.",
+      "help.step3": "First time: create an owner PIN, then enter your UPI ID, display name and mobile number. Save.",
+      "help.step4": "Type an amount, optionally add a note, and tap Show on panel. The QR contains the exact amount.",
+      "help.callout1Title": "Works offline.",
+      "help.callout1": "Once paired, the phone and panel talk without Wi-Fi or internet. Any paired phone can show amounts; the PIN protects the payment profile. Hold BOOT for 10 seconds to factory-reset the panel.",
+      "help.callout2Title": "Browser support.",
+      "help.callout2": "Web Bluetooth works in Chrome and Edge on Android, Windows, macOS and Linux. Safari on iPhone and iPad does not support it.",
+
+      "footer.text": "QR Panel · local Bluetooth control · no account, no cloud",
+
+      "errors.loginRequired": "Owner access is locked. Unlock again.",
+      "errors.locked": "Too many wrong PINs — try again in 10 minutes.",
+      "errors.wrongPinTries": "Wrong PIN — {n} tries left.",
+      "errors.setPinFirst": "Set an owner PIN first.",
+      "errors.writeFailed": "Bluetooth write failed: {msg}"
+    },
+    hi: {
+      "page.title": "QR पैनल · ब्लूटूथ रिमोट",
+      "app.name": "QR पैनल",
+      "app.tagline": "लोकल ब्लूटूथ रिमोट",
+      "theme.dark": "डार्क मोड",
+      "theme.light": "लाइट मोड",
+      "theme.toggleAria": "डार्क मोड बदलें",
+      "conn.notConnected": "कनेक्ट नहीं",
+      "conn.connecting": "कनेक्ट हो रहा है…",
+      "conn.connected": "कनेक्ट है",
+      "conn.authenticating": "सुरक्षा जाँच हो रही है…",
+      "conn.almost": "लगभग तैयार",
+      "conn.unsupported": "ब्राउज़र सपोर्ट नहीं",
+
+      "secure.title": "सुरक्षित पेज ज़रूरी है।",
+      "secure.body": "इस फ़ाइल को HTTPS या localhost से खोलें। सादा http:// और file:// पेज ब्राउज़र रोक देता है।",
+      "unsupported.title": "यह ब्राउज़र ब्लूटूथ नहीं देता।",
+      "unsupported.body": "Android, Windows, macOS या Linux पर Chrome या Edge इस्तेमाल करें। iPhone और iPad का Safari समर्थित नहीं है।",
+
+      "welcome.eyebrow": "पेमेंट पैनल",
+      "welcome.title": "अपना पेमेंट पैनल कनेक्ट करें",
+      "welcome.lede": "पैनल का BOOT बटन 3 सेकंड दबाएँ, फिर यहाँ कनेक्ट करें। राशि डालें और ग्राहक को QR दिखाएँ।",
+      "welcome.step1": "पैनल का BOOT बटन 3 सेकंड दबाएँ।",
+      "welcome.step2": "कनेक्ट दबाएँ और पैनल पर दिखा 6 अंकों का कोड डालें।",
+      "welcome.step3": "पहली बार: ओनर PIN, UPI ID और दुकान का नाम सेट करें।",
+      "welcome.connect": "ब्लूटूथ से कनेक्ट करें",
+      "welcome.reconnect": "फिर कनेक्ट करें",
+      "welcome.retry": "फिर से सिंक करें",
+      "welcome.disconnect": "डिस्कनेक्ट करें",
+      "welcome.looking": "पैनल खोज रहे हैं…",
+      "welcome.choose": "ब्राउज़र में दिख रहे UPI-QR-… पैनल को चुनें।",
+      "welcome.offline": "सिर्फ़ ब्लूटूथ। इंटरनेट या अकाउंट नहीं।",
+      "welcome.readyToast": "पैनल कनेक्ट हो गया",
+      "welcome.codeToast": "पैनल पर दिखा 6 अंकों का कोड डालें, फिर सिंक दोबारा करें",
+      "welcome.noPanel": "कोई पैनल नहीं चुना गया।",
+
+      "status.title": "ग्राहक की स्क्रीन",
+      "status.mirror": "सिर्फ़ प्रीव्यू · असली स्कैन करने वाला QR पैनल पर दिखेगा।",
+      "status.pillQr": "QR दिख रहा है",
+      "status.pillPair": "पेयरिंग मोड",
+      "status.pillSetup": "सेटअप बाकी",
+      "status.pillMsg": "संदेश",
+      "status.pillOff": "स्क्रीन बंद",
+      "status.fw": "फर्मवेयर",
+      "status.hw": "हार्डवेयर",
+      "status.owner": "मालिक",
+      "status.locked": "लॉक",
+      "status.unlocked": "अनलॉक",
+      "status.note": "नोट: {note}",
+      "status.showingQr": "पेमेंट QR दिख रहा है",
+      "status.idle": "स्क्रीन खाली है।",
+      "status.setup": "भुगतान शुरू करने के लिए सेटअप पूरा करें।",
+      "status.pairing": "पैनल पर पेयरिंग विंडो खुली है।",
+      "status.scan": "स्कैन करके भुगतान करें",
+      "status.shopFallback": "आपकी दुकान",
+      "status.deviceFallback": "ब्लूटूथ पैनल",
+
+      "amount.title": "राशि डालें",
+      "amount.subtitle": "ग्राहक पेमेंट ऐप में राशि नहीं बदल पाएगा।",
+      "amount.note": "छोटा नोट जोड़ें",
+      "amount.optional": "(वैकल्पिक, 25 अक्षर)",
+      "amount.notePh": "ऑर्डर 42",
+      "amount.clearEntry": "राशि मिटाएँ",
+      "amount.show": "पेमेंट QR दिखाएँ",
+      "amount.clear": "पैनल साफ़ करें",
+      "amount.helper": "नंबर दबाएँ या कीबोर्ड से टाइप करें।",
+      "amount.errorRange": "₹0.01 से ₹1,00,000.00 के बीच राशि डालें।",
+      "amount.errorNote": "नोट में सिर्फ़ अंग्रेज़ी अक्षर, अंक और चिह्न चलेंगे।",
+      "amount.sent": "राशि पैनल पर भेज दी गई",
+      "amount.cleared": "स्क्रीन साफ़ हो गई",
+      "amount.backspace": "मिटाएँ",
+
+      "macros.title": "जल्दी इस्तेमाल होने वाली राशियाँ",
+      "macros.subtitle": "अक्सर इस्तेमाल होने वाली राशि सहेजें और एक बार दबाएँ।",
+      "macros.edit": "बदलें",
+      "macros.done": "हो गया",
+      "macros.label": "नाम",
+      "macros.labelPh": "चाय",
+      "macros.amount": "राशि",
+      "macros.note": "नोट (वैकल्पिक)",
+      "macros.notePh": "2 कप",
+      "macros.save": "बटन जोड़ें",
+      "macros.update": "बदलाव सहेजें",
+      "macros.cancel": "रद्द करें",
+      "macros.delete": "बटन हटाएँ",
+      "macros.deleteConfirm": "यह बटन हटाएँ?",
+      "macros.empty": "अभी कोई बटन नहीं है। अपनी आम राशियों के बटन जोड़ें।",
+      "macros.limit": "12 बटन तक सहेजे जा सकते हैं।",
+      "macros.storage": "सहेजी गई राशियाँ इसी फ़ोन में रहेंगी।",
+      "macros.invalidAmount": "0.01 से 1,00,000 के बीच सही राशि डालें।",
+      "macros.saved": "बटन सहेजा गया",
+      "macros.tileAria": "{label} {amount} — पैनल पर दिखाएँ",
+
+      "recent.title": "हाल की राशियाँ",
+      "recent.useAria": "{amount} फिर से भरें",
+
+      "owner.title": "दुकान का सेटअप",
+      "owner.subtitle": "पहली बार दुकान सेट करें। दोबारा कनेक्ट करने पर PIN से अनलॉक करें।",
+      "owner.gateSetup": "पहले अपना ओनर PIN बनाएँ। फिर UPI ID और दुकान की जानकारी जोड़ें। सेटअप पूरा होने तक बिलिंग लॉक रहेगी।",
+      "owner.gateProfile": "बस एक काम बाकी है: नीचे दुकान की UPI ID जोड़ें। सेव करते ही बिलिंग कीपैड दिखने लगेगा।",
+      "owner.unlocked": "मालिक अनलॉक है",
+      "owner.help": "सेटिंग्स खुली हैं। 10 मिनट बिना काम, डिस्कनेक्ट होने या लॉक दबाने पर ये बंद हो जाएँगी।",
+      "owner.lock": "सेटिंग्स लॉक करें",
+      "owner.lockDevice": "डिवाइस लॉक करें",
+      "owner.pending": "पैनल से जानकारी का इंतज़ार…",
+      "owner.loginHint": "अपना 4–8 अंकों का ओनर PIN डालें।",
+      "owner.pin": "PIN",
+      "owner.unlock": "अनलॉक करें",
+      "owner.noPin": "कोई ओनर PIN सेट नहीं है। अभी बनाएँ — यह पैनल पर सॉल्टेड हैश के रूप में रहता है, कहीं नहीं भेजा जाता।",
+      "owner.newPin": "नया PIN",
+      "owner.confirm": "PIN दोबारा डालें",
+      "owner.setPin": "PIN सेट करें और अनलॉक करें",
+      "owner.errDigits": "4–8 अंक डालें।",
+      "owner.errMatch": "दोनों PIN एक जैसे नहीं हैं।",
+      "owner.unlockedToast": "मालिक एक्सेस अनलॉक हो गया",
+      "owner.lockedToast": "मालिक एक्सेस लॉक हो गया",
+      "owner.pinSetToast": "PIN बन गया — मालिक एक्सेस अनलॉक है",
+      "recovery.forgot": "PIN भूल गए?",
+      "recovery.title": "मालिक एक्सेस वापस पाएँ",
+      "recovery.pukTitle": "8 अंकों का रिकवरी कोड इस्तेमाल करें",
+      "recovery.pukHelp": "यह एक बार इस्तेमाल होने वाला कोड खपत करेगा और नया PIN बनाने देगा।",
+      "recovery.pukLabel": "रिकवरी कोड",
+      "recovery.pukAction": "रिकवरी कोड जाँचें",
+      "recovery.buttonTitle": "डिवाइस का बटन इस्तेमाल करें",
+      "recovery.buttonHelp": "डिवाइस का BOOT बटन लगभग 5 सेकंड दबाकर रखें। स्क्रीन पर RELEASE: PIN RESET आने पर छोड़ दें। फिर स्क्रीन पर PIN RESET ARMED (30s) दिखेगा। यह पेज कनेक्टेड रखें।",
+      "recovery.waiting": "डिवाइस का इंतज़ार है…",
+      "recovery.armed": "डिवाइस की रिकवरी विंडो खुल गई है। अब नया PIN बनाएँ।",
+      "recovery.badPuk": "रिकवरी कोड सही नहीं है।",
+      "recovery.modalTitle": "आपका एक बार मिलने वाला रिकवरी कोड",
+      "recovery.modalIntro": "इस कोड को सुरक्षित और निजी जगह पर रखें।",
+      "recovery.modalWarning": "यह कोड केवल एक बार दिखेगा। विंडो बंद करने के बाद इसे दोबारा नहीं दिखाया जा सकता। खो जाने पर डिवाइस की भौतिक रिकवरी प्रक्रिया इस्तेमाल करें।",
+      "recovery.copy": "रिकवरी कोड कॉपी करें",
+      "recovery.dismiss": "मैंने कोड सुरक्षित रख लिया",
+      "recovery.copied": "रिकवरी कोड कॉपी हो गया",
+      "recovery.resetDone": "PIN हट गया। नया मालिक PIN बनाएँ।",
+
+      "settings.title": "UPI और दुकान की जानकारी",
+      "settings.subtitle": "सीधे पैनल की मेमोरी में सहेजा जाता है।",
+      "settings.upi": "UPI ID",
+      "settings.name": "दुकान का नाम",
+      "settings.nameHint": "(स्क्रीन पर दिखेगा)",
+      "settings.mobile": "मोबाइल",
+      "settings.mobileHint": "(वैकल्पिक)",
+      "settings.showFor": "QR कितनी देर दिखे",
+      "settings.seconds": "(सेकंड)",
+      "settings.save": "पैनल में सहेजें",
+      "settings.locked": "मालिक एक्सेस ज़रूरी है। UPI ID और सेटिंग्स बदलने के लिए ऊपर अनलॉक करें।",
+      "settings.errUpi": "UPI ID ऐसी होनी चाहिए: name@bank।",
+      "settings.errNameLong": "दुकान का नाम बहुत लंबा है।",
+      "settings.errNameChars": "नाम में सिर्फ़ अंग्रेज़ी अक्षर, अंक और चिह्न चलेंगे।",
+      "settings.errMobile": "मोबाइल 10 अंकों का हो और 6–9 से शुरू हो।",
+      "settings.errShow": "समय 5–300 सेकंड के बीच रखें।",
+      "settings.saved": "भुगतान जानकारी सहेजी गई",
+      "settings.unlockFirst": "पहले मालिक एक्सेस अनलॉक करें।",
+
+      "security.title": "PIN और फ़ोन एक्सेस",
+      "security.subtitle": "ओनर PIN और ब्लूटूथ बॉन्ड।",
+      "security.locked": "मालिक एक्सेस ज़रूरी है। PIN बदलने या जुड़े फ़ोन भुलाने के लिए ऊपर अनलॉक करें।",
+      "security.newPin": "नया ओनर PIN",
+      "security.newPinHint": "(4–8 अंक, 6+ बेहतर)",
+      "security.confirm": "नया PIN दोबारा डालें",
+      "security.updatePin": "ओनर PIN बदलें",
+      "security.unpair": "सभी जुड़े फ़ोन भुलाएँ",
+      "security.unpairNote": "फ़ोन भुलाने पर भुगतान जानकारी बनी रहती है। हर फ़ोन को BOOT बटन और नए कोड से फिर पेयर करना होगा।",
+      "security.unpairConfirm": "सभी जुड़े फ़ोन भुलाएँ? हर फ़ोन को फिर पेयर करना होगा।",
+      "security.pinUpdated": "ओनर PIN बदल गया",
+      "security.bondsRemoved": "सभी ब्लूटूथ बॉन्ड हट गए",
+
+      "log.title": "तकनीकी जानकारी",
+      "log.subtitle": "समस्या आने पर ही इसकी ज़रूरत होगी।",
+      "log.copy": "कॉपी करें",
+      "log.empty": "अभी कोई ब्लूटूथ ट्रैफ़िक नहीं।",
+      "log.copied": "लॉग कॉपी हो गया",
+      "log.noClipboard": "क्लिपबोर्ड उपलब्ध नहीं है",
+      "log.ready": "तैयार। कोई सर्वर नहीं, कोई अकाउंट नहीं — सिर्फ़ ब्लूटूथ।",
+      "log.selected": "चुना गया: {name}",
+      "log.linkUp": "लिंक जुड़ गया। फ़ोन मांगे तो पैनल पर दिखा कोड डालें।",
+      "log.disconnected": "पैनल डिस्कनेक्ट हो गया",
+      "log.notifError": "नोटिफ़िकेशन: {msg}",
+      "log.writeFailed": "ब्लूटूथ लिखने में दिक्कत: {msg}",
+
+      "help.title": "कनेक्ट करने में मदद चाहिए?",
+      "help.step1": "पैनल का BOOT बटन 3 सेकंड दबाएँ। स्क्रीन पर PAIRING MODE और 6 अंकों का कोड दिखेगा।",
+      "help.step2": "ब्लूटूथ से कनेक्ट करें दबाएँ, UPI-QR-… चुनें और पैनल का कोड डालें।",
+      "help.step3": "पहली बार ओनर PIN बनाएँ, फिर UPI ID, दुकान का नाम और मोबाइल भरकर सहेजें।",
+      "help.step4": "राशि डालें और पैनल पर दिखाएँ दबाएँ। QR में वही राशि होगी।",
+      "help.callout1Title": "बिना इंटरनेट चलेगा।",
+      "help.callout1": "एक बार पेयर होने पर फ़ोन और पैनल बिना Wi-Fi या इंटरनेट बात करते हैं। कोई भी पेयर किया फ़ोन राशि दिखा सकता है; PIN भुगतान जानकारी बचाता है। पैनल रीसेट के लिए BOOT 10 सेकंड दबाएँ।",
+      "help.callout2Title": "ब्राउज़र सपोर्ट।",
+      "help.callout2": "Web Bluetooth Chrome और Edge (Android, Windows, macOS, Linux) में चलता है। iPhone और iPad के Safari में नहीं चलता।",
+
+      "footer.text": "QR पैनल · लोकल ब्लूटूथ कंट्रोल · कोई अकाउंट या क्लाउड नहीं",
+
+      "errors.loginRequired": "मालिक एक्सेस लॉक है। फिर अनलॉक करें।",
+      "errors.locked": "बहुत बार गलत PIN — 10 मिनट बाद कोशिश करें।",
+      "errors.wrongPinTries": "गलत PIN — {n} कोशिश बाकी।",
+      "errors.setPinFirst": "पहले ओनर PIN सेट करें।",
+      "errors.writeFailed": "ब्लूटूथ लिखने में दिक्कत: {msg}"
+    },
+    mr: {
+      "page.title": "QR पॅनल · ब्लूटूथ रिमोट",
+      "app.name": "QR पॅनल",
+      "app.tagline": "स्थानिक ब्लूटूथ रिमोट",
+      "theme.dark": "डार्क मोड",
+      "theme.light": "लाईट मोड",
+      "theme.toggleAria": "डार्क मोड बदला",
+      "conn.notConnected": "कनेक्ट नाही",
+      "conn.connecting": "कनेक्ट होत आहे…",
+      "conn.connected": "कनेक्ट आहे",
+      "conn.authenticating": "सुरक्षा तपासत आहे…",
+      "conn.almost": "जवळपास तयार",
+      "conn.unsupported": "ब्राउझर सपोर्ट नाही",
+
+      "secure.title": "सुरक्षित पेज आवश्यक आहे.",
+      "secure.body": "ही फाइल HTTPS किंवा localhost वरून उघडा. साधे http:// आणि file:// पेज ब्राउझर अडवते.",
+      "unsupported.title": "हा ब्राउझर ब्लूटूथ देत नाही.",
+      "unsupported.body": "Android, Windows, macOS किंवा Linux वर Chrome किंवा Edge वापरा. iPhone आणि iPad चे Safari सपोर्ट करत नाही.",
+
+      "welcome.eyebrow": "पेमेंट पॅनल",
+      "welcome.title": "तुमचा पेमेंट पॅनल कनेक्ट करा",
+      "welcome.lede": "पॅनलचा BOOT बटण 3 सेकंद दाबा, नंतर येथे कनेक्ट करा. रक्कम टाका आणि ग्राहकाला QR दाखवा.",
+      "welcome.step1": "पॅनलचे BOOT बटण 3 सेकंद दाबा.",
+      "welcome.step2": "कनेक्ट दाबा आणि पॅनलवर दिसणारा 6 अंकांचा कोड टाका.",
+      "welcome.step3": "पहिल्यांदा: ओनर PIN, UPI ID आणि दुकानाचे नाव सेट करा.",
+      "welcome.connect": "ब्लूटूथने कनेक्ट करा",
+      "welcome.reconnect": "पुन्हा कनेक्ट करा",
+      "welcome.retry": "पुन्हा सिंक करा",
+      "welcome.disconnect": "डिस्कनेक्ट करा",
+      "welcome.looking": "पॅनल शोधत आहे…",
+      "welcome.choose": "ब्राउझरमध्ये दिसणारे UPI-QR-… पॅनल निवडा.",
+      "welcome.offline": "फक्त ब्लूटूथ. इंटरनेट किंवा खाते नाही.",
+      "welcome.readyToast": "पॅनल कनेक्ट झाले",
+      "welcome.codeToast": "पॅनलवर दिसणारा 6 अंकांचा कोड टाका, नंतर पुन्हा सिंक करा",
+      "welcome.noPanel": "कोणतेही पॅनल निवडले नाही.",
+
+      "status.title": "ग्राहकाची स्क्रीन",
+      "status.mirror": "फक्त प्रिव्ह्यू · स्कॅन करता येणारा QR पॅनलवर दिसेल.",
+      "status.pillQr": "QR दिसत आहे",
+      "status.pillPair": "पेअरिंग मोड",
+      "status.pillSetup": "सेटअप बाकी",
+      "status.pillMsg": "संदेश",
+      "status.pillOff": "स्क्रीन बंद",
+      "status.fw": "फर्मवेअर",
+      "status.hw": "हार्डवेअर",
+      "status.owner": "मालक",
+      "status.locked": "लॉक",
+      "status.unlocked": "अनलॉक",
+      "status.note": "नोंद: {note}",
+      "status.showingQr": "पेमेंट QR दिसत आहे",
+      "status.idle": "स्क्रीन रिकामी आहे.",
+      "status.setup": "पेमेंट सुरू करण्यासाठी सेटअप पूर्ण करा.",
+      "status.pairing": "पॅनलवर पेअरिंग सुरू आहे.",
+      "status.scan": "स्कॅन करा आणि पैसे द्या",
+      "status.shopFallback": "तुमचे दुकान",
+      "status.deviceFallback": "ब्लूटूथ पॅनल",
+
+      "amount.title": "रक्कम टाका",
+      "amount.subtitle": "ग्राहक पेमेंट अॅपमध्ये रक्कम बदलू शकणार नाही.",
+      "amount.note": "छोटी नोंद जोडा",
+      "amount.optional": "(ऐच्छिक, 25 अक्षरांपर्यंत)",
+      "amount.notePh": "ऑर्डर 42",
+      "amount.clearEntry": "रक्कम पुसा",
+      "amount.show": "पेमेंट QR दाखवा",
+      "amount.clear": "पॅनल साफ करा",
+      "amount.helper": "अंक दाबा किंवा कीबोर्डवर टाइप करा.",
+      "amount.errorRange": "₹0.01 ते ₹1,00,000.00 दरम्यान रक्कम टाका.",
+      "amount.errorNote": "नोंदीत फक्त इंग्रजी अक्षरे, अंक आणि चिन्हे चालतील.",
+      "amount.sent": "रक्कम पॅनलवर पाठवली",
+      "amount.cleared": "स्क्रीन साफ झाली",
+      "amount.backspace": "पुसा",
+
+      "macros.title": "नेहमीच्या रकमा",
+      "macros.subtitle": "नेहमीच्या रकमा जतन करा. एका स्पर्शात पाठवा.",
+      "macros.edit": "बदला",
+      "macros.done": "झाले",
+      "macros.label": "नाव",
+      "macros.labelPh": "चहा",
+      "macros.amount": "रक्कम",
+      "macros.note": "नोंद (ऐच्छिक)",
+      "macros.notePh": "2 कप",
+      "macros.save": "बटण जोडा",
+      "macros.update": "बदल जतन करा",
+      "macros.cancel": "रद्द करा",
+      "macros.delete": "बटण काढा",
+      "macros.deleteConfirm": "हे बटण काढायचे?",
+      "macros.empty": "अजून बटणे नाहीत. तुमच्या नेहमीच्या रकमांची बटणे जोडा.",
+      "macros.limit": "12 बटणांपर्यंत जतन करता येतात.",
+      "macros.storage": "जतन केलेल्या रकमा याच फोनमध्ये राहतील.",
+      "macros.invalidAmount": "0.01 ते 1,00,000 दरम्यान योग्य रक्कम टाका.",
+      "macros.saved": "बटण जतन झाले",
+      "macros.tileAria": "{label} {amount} — पॅनलवर दाखवा",
+
+      "recent.title": "अलीकडील रकमा",
+      "recent.useAria": "{amount} पुन्हा भरा",
+
+      "owner.title": "दुकानाची मांडणी",
+      "owner.subtitle": "दुकान एकदाच सेट करा. पुन्हा कनेक्ट केल्यावर PIN ने अनलॉक करा.",
+      "owner.gateSetup": "आधी ओनर PIN तयार करा. नंतर UPI ID आणि दुकानाची माहिती भरा. सेटअप पूर्ण होईपर्यंत बिलिंग लॉक राहील.",
+      "owner.gateProfile": "फक्त एक पायरी बाकी आहे: खाली दुकानाचा UPI ID भरा. सेव केल्यावर बिलिंग कीपॅड दिसेल.",
+      "owner.unlocked": "मालक अनलॉक आहे",
+      "owner.help": "सेटिंग्ज सुरू आहेत. 10 मिनिटे काही न केल्यास, डिस्कनेक्ट झाल्यास किंवा लॉक दाबल्यास बंद होतील.",
+      "owner.lock": "सेटिंग्ज लॉक करा",
+      "owner.lockDevice": "डिव्हाइस लॉक करा",
+      "owner.pending": "पॅनलकडून माहितीची वाट…",
+      "owner.loginHint": "तुमचा 4–8 अंकांचा ओनर PIN टाका.",
+      "owner.pin": "PIN",
+      "owner.unlock": "अनलॉक करा",
+      "owner.noPin": "ओनर PIN सेट नाही. आता तयार करा — तो पॅनलवर सॉल्टेड हॅश म्हणून राहतो, कुठेही पाठवला जात नाही.",
+      "owner.newPin": "नवीन PIN",
+      "owner.confirm": "PIN पुन्हा टाका",
+      "owner.setPin": "PIN सेट करा आणि अनलॉक करा",
+      "owner.errDigits": "4–8 अंक टाका.",
+      "owner.errMatch": "दोन्ही PIN जुळत नाहीत.",
+      "owner.unlockedToast": "मालक प्रवेश अनलॉक झाला",
+      "owner.lockedToast": "मालक प्रवेश लॉक झाला",
+      "owner.pinSetToast": "PIN तयार — मालक प्रवेश अनलॉक आहे",
+      "recovery.forgot": "PIN विसरलात?",
+      "recovery.title": "मालक प्रवेश परत मिळवा",
+      "recovery.pukTitle": "8 अंकी रिकव्हरी कोड वापरा",
+      "recovery.pukHelp": "हा एकदाच वापरता येणारा कोड वापरला जाईल आणि नवीन PIN तयार करता येईल.",
+      "recovery.pukLabel": "रिकव्हरी कोड",
+      "recovery.pukAction": "रिकव्हरी कोड तपासा",
+      "recovery.buttonTitle": "डिव्हाइसचे बटण वापरा",
+      "recovery.buttonHelp": "डिव्हाइसचे BOOT बटण सुमारे 5 सेकंद दाबून ठेवा. स्क्रीनवर RELEASE: PIN RESET दिसल्यावर बटण सोडा. त्यानंतर PIN RESET ARMED (30s) दिसेल. हे पेज जोडलेले ठेवा.",
+      "recovery.waiting": "डिव्हाइसची प्रतीक्षा…",
+      "recovery.armed": "डिव्हाइसची रिकव्हरी विंडो सुरू झाली आहे. आता नवीन PIN तयार करा.",
+      "recovery.badPuk": "रिकव्हरी कोड चुकीचा आहे.",
+      "recovery.modalTitle": "तुमचा एकदाच मिळणारा रिकव्हरी कोड",
+      "recovery.modalIntro": "हा कोड सुरक्षित आणि खाजगी ठिकाणी जतन करा.",
+      "recovery.modalWarning": "हा कोड फक्त एकदाच दिसेल. विंडो बंद केल्यावर तो पुन्हा दाखवता येणार नाही. हरवल्यास डिव्हाइसची प्रत्यक्ष रिकव्हरी प्रक्रिया वापरा.",
+      "recovery.copy": "रिकव्हरी कोड कॉपी करा",
+      "recovery.dismiss": "मी कोड जतन केला आहे",
+      "recovery.copied": "रिकव्हरी कोड कॉपी झाला",
+      "recovery.resetDone": "PIN हटवला. नवीन मालक PIN तयार करा.",
+
+      "settings.title": "UPI आणि दुकानाची माहिती",
+      "settings.subtitle": "थेट पॅनलच्या मेमरीत जतन होते.",
+      "settings.upi": "UPI ID",
+      "settings.name": "दुकानाचे नाव",
+      "settings.nameHint": "(स्क्रीनवर दिसेल)",
+      "settings.mobile": "मोबाइल",
+      "settings.mobileHint": "(ऐच्छिक)",
+      "settings.showFor": "QR किती वेळ दिसेल",
+      "settings.seconds": "(सेकंद)",
+      "settings.save": "पॅनलमध्ये जतन करा",
+      "settings.locked": "मालक प्रवेश आवश्यक. UPI ID आणि सेटिंग्ज बदलण्यासाठी वर अनलॉक करा.",
+      "settings.errUpi": "UPI ID अशी असावी: name@bank.",
+      "settings.errNameLong": "दुकानाचे नाव खूप लांब आहे.",
+      "settings.errNameChars": "नावात फक्त इंग्रजी अक्षरे, अंक आणि चिन्हे चालतील.",
+      "settings.errMobile": "मोबाइल 10 अंकांचा असावा आणि 6–9 ने सुरू व्हावा.",
+      "settings.errShow": "वेळ 5–300 सेकंदांत ठेवा.",
+      "settings.saved": "पेमेंट माहिती जतन झाली",
+      "settings.unlockFirst": "आधी मालक प्रवेश अनलॉक करा.",
+
+      "security.title": "PIN आणि फोन प्रवेश",
+      "security.subtitle": "ओनर PIN आणि ब्लूटूथ बॉन्ड.",
+      "security.locked": "मालक प्रवेश आवश्यक. PIN बदलण्यासाठी किंवा जोडलेले फोन विसरण्यासाठी वर अनलॉक करा.",
+      "security.newPin": "नवीन ओनर PIN",
+      "security.newPinHint": "(4–8 अंक, 6+ चांगले)",
+      "security.confirm": "नवीन PIN पुन्हा टाका",
+      "security.updatePin": "ओनर PIN बदला",
+      "security.unpair": "सर्व जोडलेले फोन विसरा",
+      "security.unpairNote": "फोन विसरल्यावर पेमेंट माहिती राहते. प्रत्येक फोनला BOOT बटण आणि नव्या कोडने पुन्हा पेअर करावे लागेल.",
+      "security.unpairConfirm": "सर्व जोडलेले फोन विसरायचे? प्रत्येक फोनला पुन्हा पेअर करावे लागेल.",
+      "security.pinUpdated": "ओनर PIN बदलला",
+      "security.bondsRemoved": "सर्व ब्लूटूथ बॉन्ड काढले",
+
+      "log.title": "तांत्रिक माहिती",
+      "log.subtitle": "समस्या आल्यावरच याची गरज पडेल.",
+      "log.copy": "कॉपी करा",
+      "log.empty": "अजून ब्लूटूथ ट्रॅफिक नाही.",
+      "log.copied": "लॉग कॉपी झाला",
+      "log.noClipboard": "क्लिपबोर्ड उपलब्ध नाही",
+      "log.ready": "तयार. सर्व्हर नाही, अकाउंट नाही — फक्त ब्लूटूथ.",
+      "log.selected": "निवडले: {name}",
+      "log.linkUp": "लिंक जोडली. फोन मागेल तर पॅनलवरचा कोड टाका.",
+      "log.disconnected": "पॅनल डिस्कनेक्ट झाले",
+      "log.notifError": "नोटिफिकेशन: {msg}",
+      "log.writeFailed": "ब्लूटूथ लिहिताना अडचण: {msg}",
+
+      "help.title": "कनेक्ट करण्यासाठी मदत हवी?",
+      "help.step1": "पॅनलचे BOOT बटण 3 सेकंद दाबा. स्क्रीनवर PAIRING MODE आणि 6 अंकांचा कोड दिसेल.",
+      "help.step2": "ब्लूटूथने कनेक्ट करा दाबा, UPI-QR-… निवडा आणि पॅनलचा कोड टाका.",
+      "help.step3": "पहिल्यांदा ओनर PIN तयार करा, नंतर UPI ID, दुकानाचे नाव आणि मोबाइल भरून जतन करा.",
+      "help.step4": "रक्कम टाका आणि पॅनलवर दाखवा दाबा. QR मध्ये तीच रक्कम असेल.",
+      "help.callout1Title": "इंटरनेटशिवाय चालेल.",
+      "help.callout1": "एकदा पेअर झाल्यावर फोन आणि पॅनल Wi-Fi किंवा इंटरनेटशिवाय बोलतात. कोणताही पेअर केलेला फोन रक्कम दाखवू शकतो; PIN पेमेंट माहितीचे संरक्षण करतो. पॅनल रीसेटसाठी BOOT 10 सेकंद दाबा.",
+      "help.callout2Title": "ब्राउझर सपोर्ट.",
+      "help.callout2": "Web Bluetooth Chrome आणि Edge (Android, Windows, macOS, Linux) मध्ये चालते. iPhone आणि iPad च्या Safari मध्ये चालत नाही.",
+
+      "footer.text": "QR पॅनल · स्थानिक ब्लूटूथ नियंत्रण · खाते किंवा क्लाउड नाही",
+
+      "errors.loginRequired": "मालक प्रवेश लॉक आहे. पुन्हा अनलॉक करा.",
+      "errors.locked": "खूप वेळा चुकीचा PIN — 10 मिनिटांनंतर प्रयत्न करा.",
+      "errors.wrongPinTries": "चुकीचा PIN — {n} प्रयत्न शिल्लक.",
+      "errors.setPinFirst": "आधी ओनर PIN सेट करा.",
+      "errors.writeFailed": "ब्लूटूथ लिहिताना अडचण: {msg}"
+    }
+  };
+  function pickLang() {
+    let stored = null;
+    try { stored = localStorage.getItem(LANG_KEY); } catch (_) { /* storage disabled */ }
+    if (stored && MESSAGES[stored]) return stored;
+    const nav = String(navigator.language || "en").toLowerCase();
+    if (nav.indexOf("hi") === 0) return "hi";
+    if (nav.indexOf("mr") === 0) return "mr";
+    return "en";
+  }
+
+  let lang = pickLang();
+
+  function applyTheme(theme) {
+    const dark = theme === "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    const button = $("themeToggle");
+    if (button) {
+      button.setAttribute("aria-pressed", dark ? "true" : "false");
+      const label = button.querySelector("[data-i18n]");
+      if (label) label.textContent = t(dark ? "theme.light" : "theme.dark");
+      const icon = button.querySelector(".theme-icon");
+      if (icon) icon.textContent = dark ? "☼" : "◐";
+      button.setAttribute("aria-label", t("theme.toggleAria"));
+      button.title = t(dark ? "theme.light" : "theme.dark");
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = dark ? "#171d1a" : "#f3f1e9";
+  }
+
+  function toggleTheme() {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    applyTheme(next);
+    try { localStorage.setItem(THEME_KEY, next); } catch (_) { /* storage disabled */ }
+  }
+
+  function t(key, vars) {
+    const dict = MESSAGES[lang] || MESSAGES.en;
+    let value = dict[key];
+    if (value == null) value = MESSAGES.en[key];
+    if (value == null) return key;
+    if (vars) {
+      value = value.replace(/\{(\w+)\}/g, (match, name) =>
+        vars[name] == null ? match : String(vars[name]));
+    }
+    return value;
+  }
+
+  const state = {
+    device: null, server: null, cmd: null, status: null,
+    connected: false, ready: false, sending: false,
+    fields: {}, amount: "", log: [], writeChain: Promise.resolve(), rx: "",
+    connKind: "", connKey: "conn.notConnected",
+    connectKey: "welcome.connect",
+    macros: [], macroEditing: false, macroEditId: null,
+    recent: [], autoOpened: false, recoveryMode: false, currentPuk: "",
+  };
+
+  /* ------------------------------------------------------------- utilities */
+  function formatGrouped(whole) {
+    let out = "";
+    const n = String(whole);
+    if (n.length <= 3) return n;
+    const last3 = n.slice(-3);
+    let rest = n.slice(0, -3);
+    while (rest.length > 2) {
+      out = "," + rest.slice(-2) + out;
+      rest = rest.slice(0, -2);
+    }
+    return rest + out + "," + last3;
+  }
+
+  function displayAmount(raw) {
+    if (!raw) return "0";
+    const parts = String(raw).split(".");
+    let whole = parts[0] || "0";
+    whole = whole.replace(/^0+(?=\d)/, "");
+    const grouped = formatGrouped(whole || "0");
+    return parts.length > 1 ? grouped + "." + parts[1] : grouped;
+  }
+
+  function amountToPaise(raw) {
+    if (!raw) return 0;
+    const parts = String(raw).split(".");
+    const rupees = parseInt(parts[0] || "0", 10);
+    let paise = 0;
+    if (parts.length > 1) {
+      const frac = (parts[1] + "00").slice(0, 2);
+      paise = parseInt(frac, 10);
+    }
+    if (!Number.isFinite(rupees) || !Number.isFinite(paise)) return -1;
+    const total = rupees * 100 + paise;
+    return total > MAX_PAISE ? -1 : total;
+  }
+
+  function syncAmountUi() {
+    const output = $("amountValue");
+    output.textContent = displayAmount(state.amount);
+    output.classList.toggle("zero", !state.amount);
+    text("barAmount", displayAmount(state.amount));
+  }
+
+  function setAmount(raw) {
+    state.amount = raw;
+    syncAmountUi();
+  }
+
+  function toast(message, bad = false) {
+    const node = $("toast");
+    node.textContent = message;
+    node.classList.toggle("bad", bad);
+    node.classList.add("show");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => node.classList.remove("show"), 2600);
+  }
+
+  function logLine(direction, message) {
+    const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    state.log.push({ direction, message, stamp });
+    if (state.log.length > 120) state.log.shift();
+    renderLog();
+  }
+
+  function redact(command) {
+    return command.replace(/^(LOGIN|SETPIN|RESETPIN)\s*=.*$/i, "$1=••••");
+  }
+
+  function renderLog() {
+    const box = $("log");
+    if (!state.log.length) {
+      box.innerHTML = "";
+      const empty = document.createElement("span");
+      empty.className = "log-empty";
+      empty.textContent = t("log.empty");
+      box.appendChild(empty);
+      return;
+    }
+    box.innerHTML = "";
+    const arrow = { out: "→ ", in: "← ", sys: "· " };
+    for (const entry of state.log) {
+      const row = document.createElement("div");
+      row.className = entry.direction;
+      row.textContent = entry.stamp + "  " + (arrow[entry.direction] || "· ") + entry.message;
+      box.appendChild(row);
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function setConnection(kind, key) {
+    state.connKind = kind || "";
+    state.connKey = key || "conn.notConnected";
+    $("connDot").className = "dot" + (kind ? " " + kind : "");
+    text("connText", t(state.connKey));
+    $("panelDot").className = "dot" + (kind === "good" ? " good" : kind === "warn" ? " warn" : "");
+  }
+
+  function setConnectLabel(key) {
+    state.connectKey = key;
+    $("connectBtn").textContent = t(key);
+  }
+
+  // Any bonded phone can bill; the owner PIN only guards profile and security.
+  function canUseRegisterNow() {
+    return state.connected && state.ready && state.fields.ADMIN === "1" &&
+      state.fields.PIN === "SET" && Boolean((state.fields.UPI || "").trim());
+  }
+
+  function syncButtons() {
+    const off = !canUseRegisterNow();
+    ["showBtn", "barShow", "clearBtn"].forEach((id) => {
+      const button = $(id);
+      if (button) button.disabled = off || state.sending;
+    });
+  }
+
+  function setConnectedUi() {
+    $("welcomeCard").hidden = state.connected;
+    $("remote").hidden = !state.connected;
+    if (!state.connected) $("lockBtn").hidden = true;
+    $("actionbar").hidden = !canUseRegisterNow();
+    document.body.classList.toggle("has-bar", canUseRegisterNow());
+    syncButtons();
+  }
+
+  /* ------------------------------------------------ macros and recent lists */
+  function newId() {
+    return Math.random().toString(36).slice(2, 9);
+  }
+
+  function cleanNote(value) {
+    return String(value || "").replace(/[^\x20-\x7E]/g, "").slice(0, 25);
+  }
+
+  function normalizeMacro(item) {
+    if (!item || typeof item !== "object") return null;
+    const amount = String(item.amount == null ? "" : item.amount).trim();
+    if (!/^\d{1,7}(\.\d{1,2})?$/.test(amount)) return null;
+    if (amountToPaise(amount) <= 0) return null;
+    return {
+      id: typeof item.id === "string" && item.id ? item.id : newId(),
+      label: String(item.label || "").slice(0, 16),
+      amount,
+      note: cleanNote(item.note),
+    };
+  }
+
+  function defaultMacros() {
+    return ["10", "20", "50", "100", "200", "500"].map((amount) => ({
+      id: newId(), label: "", amount, note: "",
+    }));
+  }
+
+  function loadMacros() {
+    let stored = null;
+    try { stored = JSON.parse(localStorage.getItem(MACRO_KEY)); } catch (_) { stored = null; }
+    if (!Array.isArray(stored)) return defaultMacros();
+    return stored.map(normalizeMacro).filter(Boolean).slice(0, MAX_MACROS);
+  }
+
+  function saveMacros() {
+    try { localStorage.setItem(MACRO_KEY, JSON.stringify(state.macros)); } catch (_) { /* ignore */ }
+  }
+
+  function loadRecent() {
+    let stored = null;
+    try { stored = JSON.parse(localStorage.getItem(RECENT_KEY)); } catch (_) { stored = null; }
+    if (!Array.isArray(stored)) return [];
+    return stored.filter((item) =>
+      item && /^\d{1,7}(\.\d{1,2})?$/.test(String(item.amount)) && amountToPaise(item.amount) > 0
+    ).map((item) => ({ amount: String(item.amount), note: cleanNote(item.note) })).slice(0, 5);
+  }
+
+  function pushRecent(amount, note) {
+    const same = (item) => item.amount === amount && item.note === note;
+    state.recent = [{ amount, note: cleanNote(note) }]
+      .concat(state.recent.filter((item) => !same(item)))
+      .slice(0, 5);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(state.recent)); } catch (_) { /* ignore */ }
+  }
+
+  function renderRecent() {
+    const wrap = $("recentWrap");
+    const row = $("recentRow");
+    wrap.hidden = !state.recent.length;
+    row.innerHTML = "";
+    for (const item of state.recent) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "recent-chip";
+      chip.textContent = "₹" + displayAmount(item.amount);
+      if (item.note) {
+        const small = document.createElement("small");
+        small.textContent = item.note;
+        chip.appendChild(small);
+      }
+      chip.setAttribute("aria-label", t("recent.useAria", { amount: "₹" + displayAmount(item.amount) }));
+      chip.addEventListener("click", () => {
+        setAmount(item.amount);
+        $("noteInput").value = item.note || "";
+        text("amountError", "");
+      });
+      row.appendChild(chip);
+    }
+  }
+
+  function beginMacroEdit(id) {
+    const macro = state.macros.find((item) => item.id === id);
+    if (!macro) return;
+    state.macroEditing = true;
+    state.macroEditId = id;
+    $("macroLabel").value = macro.label;
+    $("macroAmount").value = macro.amount;
+    $("macroNote").value = macro.note;
+    text("macroError", "");
+    renderMacros();
+    $("macroLabel").focus();
+  }
+
+  function resetMacroForm() {
+    state.macroEditId = null;
+    $("macroLabel").value = "";
+    $("macroAmount").value = "";
+    $("macroNote").value = "";
+    text("macroError", "");
+    renderMacros();
+  }
+
+  function renderMacros() {
+    const grid = $("macroGrid");
+    grid.innerHTML = "";
+    grid.classList.toggle("editing", state.macroEditing);
+
+    for (const macro of state.macros) {
+      const wrap = document.createElement("div");
+      wrap.className = "macro-wrap";
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "macro";
+      button.dataset.id = macro.id;
+
+      if (macro.label) {
+        const label = document.createElement("span");
+        label.className = "macro-label";
+        label.textContent = macro.label;
+        button.appendChild(label);
+      }
+      const amount = document.createElement("span");
+      amount.className = "macro-amount";
+      amount.textContent = "₹" + displayAmount(macro.amount);
+      button.appendChild(amount);
+      if (macro.note) {
+        const note = document.createElement("span");
+        note.className = "macro-note";
+        note.textContent = macro.note;
+        button.appendChild(note);
+      }
+      button.setAttribute("aria-label", t("macros.tileAria", {
+        label: macro.label ? macro.label + " " : "",
+        amount: "₹" + displayAmount(macro.amount),
+      }));
+      button.addEventListener("click", () => {
+        if (state.macroEditing) beginMacroEdit(macro.id);
+        else showAmount(macro.amount, macro.note);
+      });
+      wrap.appendChild(button);
+
+      if (state.macroEditing) {
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "del";
+        del.textContent = "×";
+        del.setAttribute("aria-label", t("macros.delete"));
+        del.addEventListener("click", (event) => {
+          event.stopPropagation();
+          deleteMacro(macro.id);
+        });
+        wrap.appendChild(del);
+      }
+      grid.appendChild(wrap);
+    }
+
+    $("macroEmpty").hidden = state.macros.length > 0;
+    const atLimit = state.macros.length >= MAX_MACROS;
+    const showForm = state.macroEditing && (state.macroEditId !== null || !atLimit);
+    $("macroForm").hidden = !showForm;
+    $("macroLimitNote").hidden = !(state.macroEditing && atLimit && state.macroEditId === null);
+    $("macroEditBtn").textContent = t(state.macroEditing ? "macros.done" : "macros.edit");
+    $("macroSave").textContent = t(state.macroEditId ? "macros.update" : "macros.save");
+  }
+
+  function deleteMacro(id) {
+    if (!window.confirm(t("macros.deleteConfirm"))) return;
+    state.macros = state.macros.filter((item) => item.id !== id);
+    if (state.macroEditId === id) state.macroEditId = null;
+    saveMacros();
+    resetMacroForm();
+  }
+
+  function saveMacro(event) {
+    event.preventDefault();
+    text("macroError", "");
+    const label = $("macroLabel").value.trim().slice(0, 16);
+    const amount = $("macroAmount").value.trim();
+    const note = $("macroNote").value.trim();
+    if (!/^\d{1,7}(\.\d{1,2})?$/.test(amount) || amountToPaise(amount) <= 0) {
+      text("macroError", t("macros.invalidAmount"));
+      return;
+    }
+    if (!/^[\x20-\x7E]*$/.test(note)) {
+      text("macroError", t("amount.errorNote"));
+      return;
+    }
+    if (state.macroEditId) {
+      const macro = state.macros.find((item) => item.id === state.macroEditId);
+      if (macro) Object.assign(macro, { label, amount, note });
+    } else {
+      if (state.macros.length >= MAX_MACROS) {
+        text("macroError", t("macros.limit"));
+        return;
+      }
+      state.macros.push({ id: newId(), label, amount, note });
+    }
+    saveMacros();
+    resetMacroForm();
+    toast(t("macros.saved"));
+  }
+  /* ------------------------------------------------------------- Bluetooth */
+  function checkEnvironment() {
+    const secure = window.isSecureContext;
+    const supported = Boolean(navigator.bluetooth);
+    if (!secure) $("secureWarn").hidden = false;
+    if (!supported) {
+      $("unsupportedWarn").hidden = false;
+      $("connectBtn").disabled = true;
+      setConnection("bad", "conn.unsupported");
+      logLine("sys", "Web Bluetooth is not available in this browser.");
+      return false;
+    }
+    return true;
+  }
+
+  async function connect() {
+    if (!checkEnvironment()) return;
+    const button = $("connectBtn");
+    button.disabled = true;
+    setConnectLabel("welcome.looking");
+    try {
+      const device = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: "UPI-QR-" }],
+        optionalServices: [SERVICE_UUID],
+      });
+      state.device = device;
+      device.addEventListener("gattserverdisconnected", onDisconnected);
+      setConnection("warn", "conn.connecting");
+      logLine("sys", t("log.selected", { name: device.name || "panel" }));
+
+      const server = await device.gatt.connect();
+      state.server = server;
+      const service = await server.getPrimaryService(SERVICE_UUID);
+      const cmd = await service.getCharacteristic(CMD_UUID);
+      const status = await service.getCharacteristic(STATUS_UUID);
+      state.cmd = cmd;
+      state.status = status;
+
+      status.addEventListener("characteristicvaluechanged", onNotify);
+      try {
+        await status.startNotifications();
+      } catch (error) {
+        logLine("err", t("log.notifError", { msg: (error && error.message) || String(error) }));
+      }
+
+      state.fields = {};
+      state.connected = true;
+      state.ready = false;
+      state.autoOpened = false;
+      setConnectedUi();
+      setConnection("warn", "conn.authenticating");
+      logLine("sys", t("log.linkUp"));
+
+      // Writes fail until LE Secure Connections pairing finishes. Retry for a
+      // few seconds instead of forcing the user to tap Connect again.
+      let synced = false;
+      for (let attempt = 0; attempt < 14 && state.connected; attempt++) {
+        try {
+          await sendRaw("GET", false);
+          await sleep(350);
+          if (Object.keys(state.fields).length) { synced = true; break; }
+        } catch (_) { /* pairing still in progress */ }
+        await sleep(450);
+      }
+      state.ready = true;
+      syncButtons();
+      if (synced) {
+        setConnection("good", "conn.connected");
+        setConnectLabel("welcome.reconnect");
+        toast(t("welcome.readyToast"));
+        applyState();
+      } else {
+        setConnection("warn", "conn.almost");
+        setConnectLabel("welcome.retry");
+        toast(t("welcome.codeToast"), true);
+      }
+    } catch (error) {
+      const message = error && error.name === "NotFoundError"
+        ? t("welcome.noPanel")
+        : (error && error.message) || String(error);
+      logLine("err", message);
+      toast(message, true);
+      setConnection("bad", "conn.notConnected");
+      setConnectLabel("welcome.connect");
+      if (state.device && state.device.gatt && state.device.gatt.connected) {
+        state.device.gatt.disconnect();
+      }
+    } finally {
+      button.disabled = !navigator.bluetooth;
+    }
+  }
+
+  function onDisconnected() {
+    state.connected = false;
+    state.ready = false;
+    state.cmd = null;
+    state.status = null;
+    state.server = null;
+    state.fields = {};
+    setConnectedUi();
+    updateOwnerUi();
+    setConnection("", "conn.notConnected");
+    setConnectLabel("welcome.connect");
+    logLine("sys", t("log.disconnected"));
+  }
+
+  function disconnect() {
+    if (state.device && state.device.gatt && state.device.gatt.connected) {
+      state.device.gatt.disconnect();
+    } else {
+      onDisconnected();
+    }
+  }
+
+  function enqueueWrite(task) {
+    const run = state.writeChain.then(task, task);
+    state.writeChain = run.catch(() => {});
+    return run;
+  }
+
+  function sendRaw(command, log = true) {
+    return enqueueWrite(async () => {
+      if (!state.cmd) throw new Error("Not connected");
+      const payload = new TextEncoder().encode(command + "\n");
+      if (log) logLine("out", redact(command));
+      if (typeof state.cmd.writeValueWithResponse === "function") {
+        await state.cmd.writeValueWithResponse(payload);
+      } else {
+        await state.cmd.writeValue(payload);
+      }
+      return true;
+    });
+  }
+
+  function send(command) {
+    return sendRaw(command).catch((error) => {
+      const message = (error && error.message) || String(error);
+      logLine("err", message);
+      toast(t("errors.writeFailed", { msg: message }), true);
+      throw error;
+    });
+  }
+
+  function onNotify(event) {
+    const chunk = new TextDecoder().decode(event.target.value);
+    state.rx += chunk;
+    let index;
+    while ((index = state.rx.indexOf("\n")) >= 0) {
+      const line = state.rx.slice(0, index).replace(/\r$/, "");
+      state.rx = state.rx.slice(index + 1);
+      if (line) handleLine(line);
+    }
+  }
+
+  function describeDeviceError(message) {
+    if (/WRONG PIN/.test(message)) {
+      const match = /\((\d+) tries left\)/.exec(message);
+      return t("errors.wrongPinTries", { n: match ? match[1] : "?" });
+    }
+    if (/WRONG PUK/.test(message)) {
+      const match = /\((\d+) tries left\)/.exec(message);
+      return match ? t("errors.wrongPinTries", { n: match[1] }) : t("errors.locked");
+    }
+    if (/LOGIN REQUIRED/.test(message)) return t("errors.loginRequired");
+    if (/LOCKED/.test(message)) return t("errors.locked");
+    if (/SET PIN FIRST/.test(message)) return t("errors.setPinFirst");
+    return message;
+  }
+
+  function handleLine(line) {
+    const isError = line.startsWith("ERR");
+    const safeLine = /^PUK=\d{8}$/.test(line) ? "PUK=[one-time code redacted]" : line;
+    logLine(isError ? "err" : "in", safeLine);
+
+    if (isError) {
+      const raw = line.replace(/^ERR\s*/, "");
+      const message = describeDeviceError(raw);
+      if (raw.includes("LOGIN REQUIRED")) {
+        state.fields.ADMIN = "0";
+        updateOwnerUi();
+        toast(t("errors.loginRequired"), true);
+      } else if (raw.includes("WRONG PIN")) {
+        text("loginError", message);
+      } else if (raw.includes("WRONG PUK")) {
+        text("pukError", message);
+      } else if (raw.includes("LOCKED")) {
+        text("loginError", message);
+        text("pukError", message);
+        text("setPinError", message);
+      } else if (raw.includes("SET PIN FIRST")) {
+        toast(t("errors.setPinFirst"), true);
+      } else if (raw.includes("STORAGE")) {
+        text("setPinError", message);
+      } else {
+        text("settingsError", message);
+        text("amountError", message);
+        text("macroError", message);
+        toast(message, true);
+      }
+      applyState();
+      return;
+    }
+
+    if (line.startsWith("EVT")) {
+      const eventName = line.slice(3).trim();
+      if (eventName === "CLEARED" || eventName === "SCREEN_OFF") {
+        state.fields.AMT = "0.00";
+        state.fields.MODE = "off";
+        applyState();
+        if (eventName === "CLEARED") toast(t("amount.cleared"));
+      } else if (eventName === "PIN_RESET_ARMED") {
+        state.fields.PINRESET = "1";
+        state.recoveryMode = true;
+        text("recoveryArmStatus", t("recovery.armed"));
+        text("loginError", "");
+        updateOwnerUi();
+        toast(t("recovery.armed"));
+      }
+      return;
+    }
+
+    if (line === "OK GET") {
+      state.ready = true;
+      syncButtons();
+      setConnection("good", "conn.connected");
+      setConnectLabel("welcome.reconnect");
+      applyState();
+      return;
+    }
+
+    if (line.startsWith("OK ")) {
+      const rest = line.slice(3).trim();
+      if (rest === "PIN RESET") {
+        state.fields.PIN = "NOTSET";
+        state.fields.PUK = "NOTSET";
+        state.fields.PINRESET = "0";
+        state.fields.ADMIN = "0";
+        state.fields.MODE = "setup";
+        state.recoveryMode = true;
+        $("pukInput").value = "";
+        text("pukError", "");
+        text("recoveryArmStatus", t("recovery.armed"));
+        toast(t("recovery.resetDone"));
+      } else if (rest === "LOGIN") {
+        state.fields.ADMIN = "1";
+        text("loginError", "");
+        toast(t("owner.unlockedToast"));
+      } else if (rest === "PIN SET") {
+        state.fields.PIN = "SET";
+        state.fields.PUK = "SET";
+        state.fields.PINRESET = "0";
+        state.fields.ADMIN = "1";
+        state.recoveryMode = false;
+        text("setPinError", "");
+        toast(t("owner.pinSetToast"));
+      } else if (rest === "LOGOUT") {
+        state.fields.ADMIN = "0";
+        toast(t("owner.lockedToast"));
+      } else if (rest === "UNPAIR") {
+        state.fields.ADMIN = "0";
+        toast(t("security.bondsRemoved"));
+      } else {
+        const eq = rest.indexOf("=");
+        if (eq > 0) {
+          const key = rest.slice(0, eq);
+          const value = rest.slice(eq + 1);
+          state.fields[key] = value;
+          if (key === "AMT") state.fields.MODE = value === "0.00" ? "off" : "qr";
+        }
+      }
+      applyState();
+      return;
+    }
+
+    const eq = line.indexOf("=");
+    if (eq > 0) {
+      const key = line.slice(0, eq);
+      const value = line.slice(eq + 1);
+      if (key === "PUK" && /^\d{8}$/.test(value)) {
+        state.currentPuk = value;
+        text("pukCode", value);
+        if (!$('pukDialog').open) $('pukDialog').showModal();
+      }
+      state.fields[key] = value;
+      if (key === "PINRESET" && value === "1") {
+        state.recoveryMode = true;
+        text("recoveryArmStatus", t("recovery.armed"));
+      } else if (key === "PINRESET" && value === "0" && state.fields.PIN === "SET" && state.fields.ADMIN !== "1") {
+        state.recoveryMode = false;
+      }
+      applyState();
+    }
+  }
+
+  /* ----------------------------------------------------------------- UI sync */
+  function applyState() {
+    const f = state.fields;
+    const shop = (f.NAME || t("status.shopFallback")).toUpperCase();
+    text("deviceName", f.DEV || t("status.deviceFallback"));
+    text("previewTitle", shop);
+    text("metricFw", f.FW || "—");
+    text("metricHw", f.HW || "—");
+
+    const admin = f.ADMIN === "1";
+    text("metricAdmin", admin ? t("status.unlocked") : t("status.locked"));
+    $("adminDot").className = "dot" + (admin ? " good" : "");
+    updateOwnerUi();
+
+    const mode = f.MODE || "off";
+    const labels = {
+      qr: "status.pillQr", pair: "status.pillPair", setup: "status.pillSetup",
+      msg: "status.pillMsg", off: "status.pillOff",
+    };
+    const pill = $("modePill");
+    pill.textContent = t(labels[mode] || "status.pillOff");
+    pill.className = "pill " + (mode === "qr" ? "qr" : mode === "pair" ? "pair" : "off");
+
+    const amount = mode === "qr" ? (f.AMT || "0.00") : "0.00";
+    text("previewAmount", "₹" + displayAmount(amount));
+    text("previewNote", mode === "qr"
+      ? (f.NOTE ? t("status.note", { note: f.NOTE }) : t("status.showingQr"))
+      : mode === "setup" ? t("status.setup")
+      : mode === "pair" ? t("status.pairing")
+      : t("status.idle"));
+
+    if (mode === "setup" && !state.autoOpened) {
+      state.autoOpened = true;
+      $("settingsFold").open = true;
+    }
+    syncButtons();
+  }
+
+  function updateOwnerUi() {
+    const admin = state.fields.ADMIN === "1";
+    const known = state.fields.PIN === "SET" || state.fields.PIN === "NOTSET";
+    const profileReady = Boolean((state.fields.UPI || "").trim());
+    const canUseRegister = canUseRegisterNow();
+    const showFirstTimeSetup = admin && !profileReady;
+
+    $("adminUnlocked").hidden = !admin;
+    $("lockBtn").hidden = !admin;
+    $("registerGateNote").hidden = canUseRegister;
+    $("registerGateNote").textContent = t(admin && !profileReady ? "owner.gateProfile" : "owner.gateSetup");
+    $("ownerCard").classList.toggle("setup-required", !canUseRegister);
+    // Setup owns the page until the owner is unlocked and the shop profile
+    // exists; billing then replaces it instead of stacking beneath it.
+    $("ownerCard").hidden = admin && profileReady;
+    ["amountCard", "panelCard", "macrosCard"].forEach((id) => { $(id).hidden = !canUseRegister; });
+    $("actionbar").hidden = !canUseRegister;
+    document.body.classList.toggle("has-bar", canUseRegister);
+    document.body.classList.toggle("shop-ready", canUseRegister);
+    if (showFirstTimeSetup) $("settingsFold").open = true;
+    $("ownerPending").hidden = !state.connected || known;
+
+    if (admin) {
+      $("loginBox").hidden = true;
+      $("setPinBox").hidden = true;
+    } else if (state.recoveryMode) {
+      $("loginBox").hidden = true;
+      $("setPinBox").hidden = false;
+      $("recoveryBox").hidden = true;
+    } else if (known) {
+      $("loginBox").hidden = state.fields.PIN !== "SET";
+      $("setPinBox").hidden = state.fields.PIN !== "NOTSET";
+    } else {
+      $("loginBox").hidden = true;
+      $("setPinBox").hidden = true;
+    }
+
+    ["upiInput", "nameInput", "mobileInput", "showInput", "saveSettings"].forEach((id) => {
+      $(id).disabled = !admin;
+    });
+    $("settingsLocked").hidden = admin || !known;
+    $("settingsForm").style.display = admin ? "" : "none";
+    $("securityLocked").hidden = admin || !known;
+    $("securityTools").hidden = !admin;
+
+    if (admin) {
+      if (document.activeElement !== $("upiInput")) $("upiInput").value = state.fields.UPI || "";
+      if (document.activeElement !== $("nameInput")) $("nameInput").value = state.fields.NAME || "";
+      if (document.activeElement !== $("mobileInput")) $("mobileInput").value = state.fields.MOB || "";
+      if (document.activeElement !== $("showInput")) $("showInput").value = state.fields.SHOW || "12";
+    }
+  }
+
+  /* ------------------------------------------------------------------ actions */
+  async function showAmount(rawAmount, rawNote) {
+    if (!canUseRegisterNow()) {
+      toast(t("owner.gateSetup"), true);
+      return;
+    }
+    text("amountError", "");
+    const amount = String(rawAmount == null ? state.amount : rawAmount);
+    const paise = amountToPaise(amount);
+    if (!(paise > 0)) {
+      text("amountError", t("amount.errorRange"));
+      return;
+    }
+    const note = String(rawNote == null ? $("noteInput").value : rawNote).trim();
+    if (!/^[\x20-\x7E]*$/.test(note)) {
+      text("amountError", t("amount.errorNote"));
+      return;
+    }
+    setAmount(amount);
+    $("noteInput").value = note;
+    state.sending = true;
+    syncButtons();
+    try {
+      await send("NOTE=" + note);
+      await send("AMT=" + amount);
+      state.fields.MODE = "qr";
+      state.fields.AMT = (paise / 100).toFixed(2);
+      state.fields.NOTE = note;
+      applyState();
+      pushRecent(amount, note);
+      renderRecent();
+      toast(t("amount.sent"));
+    } catch (_) { /* already logged */ }
+    state.sending = false;
+    syncButtons();
+  }
+
+  async function clearScreen() {
+    try {
+      await send("CLR");
+      state.fields.AMT = "0.00";
+      state.fields.MODE = "off";
+      applyState();
+      toast(t("amount.cleared"));
+    } catch (_) { /* already logged */ }
+  }
+
+  async function login() {
+    const pin = $("pinInput").value.trim();
+    text("loginError", "");
+    if (!/^\d{4,8}$/.test(pin)) {
+      text("loginError", t("owner.errDigits"));
+      return;
+    }
+    try {
+      await send("LOGIN=" + pin);
+      $("pinInput").value = "";
+    } catch (_) { /* already logged */ }
+  }
+
+  async function resetPinWithPuk() {
+    const puk = $("pukInput").value.trim();
+    text("pukError", "");
+    if (!/^\d{8}$/.test(puk)) { text("pukError", t("recovery.badPuk")); return; }
+    try { await send("RESETPIN=" + puk); $("pukInput").value = ""; }
+    catch (_) { /* command error is surfaced by handleLine */ }
+  }
+
+  async function setPin() {
+    const pin = $("newPinInput").value.trim();
+    const confirm = $("newPinConfirm").value.trim();
+    text("setPinError", "");
+    if (!/^\d{4,8}$/.test(pin)) {
+      text("setPinError", t("owner.errDigits"));
+      return;
+    }
+    if (pin !== confirm) {
+      text("setPinError", t("owner.errMatch"));
+      return;
+    }
+    try {
+      await send("SETPIN=" + pin);
+      $("newPinInput").value = "";
+      $("newPinConfirm").value = "";
+    } catch (_) { /* already logged */ }
+  }
+
+  async function changePin() {
+    const pin = $("pinChangeInput").value.trim();
+    const confirm = $("pinChangeConfirm").value.trim();
+    text("changePinError", "");
+    if (!/^\d{4,8}$/.test(pin)) {
+      text("changePinError", t("owner.errDigits"));
+      return;
+    }
+    if (pin !== confirm) {
+      text("changePinError", t("owner.errMatch"));
+      return;
+    }
+    try {
+      await send("SETPIN=" + pin);
+      $("pinChangeInput").value = "";
+      $("pinChangeConfirm").value = "";
+      toast(t("security.pinUpdated"));
+    } catch (_) { /* already logged */ }
+  }
+
+  async function unpairAll() {
+    if (!window.confirm(t("security.unpairConfirm"))) return;
+    try {
+      await send("UNPAIR");
+      state.fields.ADMIN = "0";
+      applyState();
+      toast(t("security.bondsRemoved"));
+    } catch (_) { /* already logged */ }
+  }
+
+  async function saveSettings(event) {
+    event.preventDefault();
+    text("settingsError", "");
+    if (state.fields.ADMIN !== "1") {
+      text("settingsError", t("settings.unlockFirst"));
+      return;
+    }
+    const upi = $("upiInput").value.trim().toLowerCase();
+    const name = $("nameInput").value.trim();
+    const mobile = $("mobileInput").value.trim();
+    const show = parseInt($("showInput").value, 10);
+    if (!/^[a-z0-9._-]{2,50}@[a-z]{2,30}$/.test(upi)) {
+      text("settingsError", t("settings.errUpi"));
+      return;
+    }
+    if (name.length > 40) {
+      text("settingsError", t("settings.errNameLong"));
+      return;
+    }
+    if (!/^[\x20-\x7E]*$/.test(name)) {
+      text("settingsError", t("settings.errNameChars"));
+      return;
+    }
+    if (mobile && !/^[6-9]\d{9}$/.test(mobile)) {
+      text("settingsError", t("settings.errMobile"));
+      return;
+    }
+    if (!Number.isInteger(show) || show < 5 || show > 300) {
+      text("settingsError", t("settings.errShow"));
+      return;
+    }
+    const button = $("saveSettings");
+    button.disabled = true;
+    try {
+      await send("UPI=" + upi);
+      await send("NAME=" + name);
+      await send("MOB=" + mobile);
+      await send("SHOW=" + show);
+      state.fields.UPI = upi;
+      state.fields.NAME = name;
+      state.fields.MOB = mobile;
+      state.fields.SHOW = String(show);
+      applyState();
+      toast(t("settings.saved"));
+      await send("GET");
+    } catch (_) { /* already logged */ }
+    button.disabled = state.fields.ADMIN !== "1";
+  }
+  /* ---------------------------------------------------------- language switch */
+  function setLanguage(code) {
+    if (!MESSAGES[code]) return;
+    lang = code;
+    try { localStorage.setItem(LANG_KEY, code); } catch (_) { /* ignore */ }
+    applyLanguage();
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = lang;
+    document.title = t("page.title");
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      el.textContent = t(el.dataset.i18n);
+    });
+    applyTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+    document.querySelectorAll("[data-i18n-ph]").forEach((el) => {
+      el.placeholder = t(el.dataset.i18nPh);
+    });
+    document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
+      el.setAttribute("aria-label", t(el.dataset.i18nAria));
+    });
+    document.querySelectorAll("[data-lang]").forEach((button) => {
+      button.setAttribute("aria-pressed", button.dataset.lang === lang ? "true" : "false");
+    });
+    setConnection(state.connKind, state.connKey);
+    setConnectLabel(state.connectKey);
+    renderMacros();
+    renderRecent();
+    applyState();
+    renderLog();
+    syncButtons();
+  }
+
+  /* ----------------------------------------------------------------- keypad */
+  function pressKey(key) {
+    if (!canUseRegisterNow()) return;
+    if (key === "back") {
+      setAmount(state.amount.slice(0, -1));
+    } else if (key === ".") {
+      if (!state.amount.includes(".")) setAmount((state.amount || "0") + ".");
+    } else if (/^\d$/.test(key)) {
+      const parts = state.amount.split(".");
+      if (parts[1] && parts[1].length >= 2) return;
+      if (!parts[0] && key === "0" && !state.amount.includes(".")) {
+        setAmount("");
+        return;
+      }
+      if (state.amount.replace(".", "").length >= 9) return;
+      setAmount(state.amount + key);
+    }
+    text("amountError", "");
+  }
+
+  /* ------------------------------------------------------------------ wiring */
+  $("themeToggle").addEventListener("click", toggleTheme);
+  $("connectBtn").addEventListener("click", connect);
+  $("disconnectBtn").addEventListener("click", disconnect);
+  $("showBtn").addEventListener("click", () => showAmount());
+  $("barShow").addEventListener("click", () => showAmount());
+  $("clearBtn").addEventListener("click", clearScreen);
+  $("clearEntry").addEventListener("click", () => { setAmount(""); text("amountError", ""); });
+  $("loginBtn").addEventListener("click", login);
+  $("forgotPinBtn").addEventListener("click", () => {
+    $("recoveryBox").hidden = !$("recoveryBox").hidden;
+    if (!$("recoveryBox").hidden) $("pukInput").focus();
+  });
+  $("pukResetBtn").addEventListener("click", resetPinWithPuk);
+  $("pukInput").addEventListener("keydown", (event) => { if (event.key === "Enter") resetPinWithPuk(); });
+  $("copyPukBtn").addEventListener("click", async () => {
+    if (!state.currentPuk) return;
+    try { await navigator.clipboard.writeText(state.currentPuk); toast(t("recovery.copied")); }
+    catch (_) { toast(t("log.noClipboard"), true); }
+  });
+  $("dismissPukBtn").addEventListener("click", () => {
+    state.currentPuk = ""; text("pukCode", "••••••••");
+    if ($("pukDialog").open) $("pukDialog").close();
+  });
+  $("pukDialog").addEventListener("cancel", () => { state.currentPuk = ""; text("pukCode", "••••••••"); });
+  $("setPinBtn").addEventListener("click", setPin);
+  $("changePinBtn").addEventListener("click", changePin);
+  $("unpairBtn").addEventListener("click", unpairAll);
+  $("lockBtn").addEventListener("click", () => send("LOGOUT").catch(() => {}));
+  $("settingsForm").addEventListener("submit", saveSettings);
+  $("macroForm").addEventListener("submit", saveMacro);
+  $("macroCancel").addEventListener("click", resetMacroForm);
+  $("macroEditBtn").addEventListener("click", () => {
+    state.macroEditing = !state.macroEditing;
+    state.macroEditId = null;
+    $("macroLabel").value = "";
+    $("macroAmount").value = "";
+    $("macroNote").value = "";
+    text("macroError", "");
+    renderMacros();
+  });
+
+  $("pinInput").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });
+  $("newPinConfirm").addEventListener("keydown", (event) => { if (event.key === "Enter") setPin(); });
+  $("pinChangeConfirm").addEventListener("keydown", (event) => { if (event.key === "Enter") changePin(); });
+  $("noteInput").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); showAmount(); }
+  });
+
+  $("keypad").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-key]");
+    if (!button) return;
+    pressKey(button.dataset.key);
+  });
+
+  document.querySelectorAll("[data-lang]").forEach((button) => {
+    button.addEventListener("click", () => setLanguage(button.dataset.lang));
+  });
+
+  $("copyLog").addEventListener("click", async () => {
+    const body = state.log.map((entry) => entry.stamp + " " + entry.direction + " " + entry.message).join("\n") || t("log.empty");
+    try {
+      await navigator.clipboard.writeText(body);
+      toast(t("log.copied"));
+    } catch (_) {
+      toast(t("log.noClipboard"), true);
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (/^\d$/.test(event.key)) {
+      pressKey(event.key);
+      event.preventDefault();
+    } else if (event.key === ".") {
+      pressKey(".");
+      event.preventDefault();
+    } else if (event.key === "Backspace") {
+      pressKey("back");
+      event.preventDefault();
+    }
+  });
+
+  window.addEventListener("beforeunload", () => {
+    if (state.device && state.device.gatt && state.device.gatt.connected) state.device.gatt.disconnect();
+  });
+
+  /* -------------------------------------------------------------------- start */
+  state.macros = loadMacros();
+  state.recent = loadRecent();
+  setAmount("");
+  setConnectedUi();
+  applyLanguage();
+  if (checkEnvironment()) setConnection("", "conn.notConnected");
+  logLine("sys", t("log.ready"));
+})();
+</script>
+</body>
+</html>
